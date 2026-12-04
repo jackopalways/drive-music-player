@@ -19,19 +19,28 @@ The item must be shared as **"Anyone with the link"**.
 ## 2) Sign-in mode (optional, one-time setup)
 Tap **Sign in with Google to list Drive music**. Requires a Google Cloud project:
 
-1. Enable the **Google Drive API**.
-2. **OAuth consent screen** → add scope
-   `https://www.googleapis.com/auth/drive.readonly`
-   (while in *Testing*, add your Google account under **Test users**).
-3. **Credentials → Create → OAuth client ID → Android**
+1. Go to [console.cloud.google.com](https://console.cloud.google.com/) and create
+   (or pick) a project.
+2. **APIs & Services → Library** → enable **Google Drive API**.
+3. **APIs & Services → OAuth consent screen**
+   - User type: **External**, publishing status **Testing**.
+   - Scope: add `https://www.googleapis.com/auth/drive.readonly`.
+   - **Test users** → add *your own* Google account. Without this, Google blocks
+     the consent screen with *"Access blocked: app hasn't been verified"*.
+4. **APIs & Services → Credentials → Create credentials → OAuth client ID → Android**
    - Package name: `com.vbboard.player`
-   - SHA‑1: copy from the GitHub Actions run summary (the debug keystore is
-     cached, so it stays stable across builds).
-4. Rebuild, install, sign in.
+   - SHA‑1: **`6C:05:EC:ED:E5:CC:E5:12:CF:92:88:9E:85:B7:1A:BF:E6:90:D3:B2`**
 
-> Sign-in lists private files with the `drive.readonly` scope; the app streams
-> them with a bearer token. If sign-in errors, the package name or SHA‑1 does
-> not match the registered OAuth client.
+   The same value is always printed on the **`latest` release page** (release
+   body) and in the Actions run summary. The debug keystore is cached and
+   synced between both locations Gradle uses, so it does **not** change between
+   builds — register it once.
+5. Rebuild, install, sign in.
+
+> **If sign-in fails:** status `DEVELOPER_ERROR` (code 10) means the package
+> name or SHA‑1 does not match a registered Android OAuth client. The app now
+> prints the exact reason on screen instead of failing silently.
+
 
 ## Build the APK (GitHub Actions)
 ```bash
