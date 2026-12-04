@@ -14,6 +14,7 @@ import com.google.common.util.concurrent.ListenableFuture
 import com.vbboard.player.data.AuthStore
 import com.vbboard.player.data.DriveLink
 import com.vbboard.player.data.DriveRepository
+import com.vbboard.player.data.DriveResult
 import com.vbboard.player.data.DriveTrack
 import com.vbboard.player.data.LinkRepository
 import com.vbboard.player.player.PlaybackService
@@ -105,31 +106,44 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (refresh) loadDriveTracks()
     }
 
-    fun onSignInFailed() {
-        _state.value = _state.value.copy(
-            error = "Google sign-in failed. Make sure the Drive API + OAuth client " +
-                "are configured for package com.vbboard.player."
-        )
+    fun onSignInFailed(message: String = "Google sign-in failed.") {
+        _state.value = _state.value.copy(error = message)
     }
 
     fun loadDriveTracks() {
         viewModelScope.launch {
-            _state.value = _state.value.copy(loading = true, error = null)
-            val driveTracks = driveRepo.listAudio()
+            _state.value = _state.value.copy(loading = true, error = null, notice = null)
 
-            val existing = _state.value.tracks
-            val seen = existing.map { it.id }.toHashSet()
-            val added = driveTracks.filter { seen.add(it.id) }
-            val updated = existing + added
-            if (added.isNotEmpty()) repo.save(updated)
+            when (val result = driveRepo.listAudio()) {
+                is DriveResult.NeedsPermission -> _state.value = _state.value.copy(
+                    loading = false,
+                    error = result.message
+                )
 
-            _state.value = _state.value.copy(
-                loading = false,
-                tracks = updated,
-                error = if (driveTracks.isEmpty())
-                    "No audio files found in your Drive (or session expired)." else null,
-                notice = if (added.isNotEmpty()) "Linked ${added.size} Drive track(s)." else null
-            )
+                is DriveResult.Failed -> _state.value = _state.value.copy(
+                    loading = false,
+                    error = result.message
+                )
+
+                is DriveResult.Success -> {
+                    val driveTracks = result.tracks
+
+                    val existing = _state.value.tracks
+                    val seen = existing.map { it.id }.toHashSet()
+                    val added = driveTracks.filter { seen.add(it.id) }
+                    val updated = existing + added
+                    if (added.isNotEmpty()) repo.save(updated)
+
+                    _state.value = _state.value.copy(
+                        loading = false,
+                        tracks = updated,
+                        error = if (driveTracks.isEmpty())
+                            "No audio files found in your Drive." else null,
+                        notice = if (added.isNotEmpty())
+                            "Linked ${added.size} Drive track(s)." else null
+                    )
+                }
+            }
         }
     }
 

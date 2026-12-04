@@ -68,8 +68,14 @@ jobs:
           fi
 
       - name: Print APK signing SHA-1
+        id: sha1
         run: |
-          keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android 2>/dev/null | grep -E "SHA1|SHA-1" || true
+          mkdir -p ~/.android
+          SHA1=$(keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android 2>/dev/null | grep -iE "SHA1:|SHA-1:" | head -1 | sed -E 's/.*SHA-?1: *//')
+          if [ -z "$SHA1" ]; then SHA1="unknown"; fi
+          echo "sha1=$SHA1" >> "$GITHUB_OUTPUT"
+          echo "APK signing SHA-1: $SHA1"
+          echo "APK signing SHA-1: \`$SHA1\`" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Build debug APK
         shell: bash
@@ -106,6 +112,10 @@ jobs:
         with:
           tag_name: latest
           name: VibeBoard (latest build)
+          body: |
+            Debug APK signing SHA-1 (use with package `com.vbboard.player` when creating the Android OAuth client):
+
+            `${{ steps.sha1.outputs.sha1 }}`
           files: app/build/outputs/apk/debug/app-debug.apk
           overwrite_files: true
           generate_release_notes: false
@@ -115,3 +125,8 @@ jobs:
           echo "### Direct APK download links" >> $GITHUB_STEP_SUMMARY
           echo "- Stable (always newest): https://github.com/${{ github.repository }}/releases/download/latest/app-debug.apk" >> $GITHUB_STEP_SUMMARY
           echo "- This build: https://github.com/${{ github.repository }}/releases/download/build-${{ github.run_number }}/app-debug.apk" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "### Google OAuth setup" >> $GITHUB_STEP_SUMMARY
+          echo "- Package name: \`com.vbboard.player\`" >> $GITHUB_STEP_SUMMARY
+          echo "- SHA-1: \`${{ steps.sha1.outputs.sha1 }}\`" >> $GITHUB_STEP_SUMMARY
+          echo "- The SHA-1 is also shown on the \`latest\` release page." >> $GITHUB_STEP_SUMMARY

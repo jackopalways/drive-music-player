@@ -25,6 +25,21 @@ object Routes {
 
 private const val DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.readonly"
 
+/** Maps Google Sign-In status codes to something the user can act on. */
+private fun describeSignInError(code: Int): String = when (code) {
+    4 -> "Google sign-in is required on this device."
+    5 -> "That Google account is not usable on this device."
+    7 -> "Network error during Google sign-in. Check your connection."
+    8 -> "Internal error from Google Play services."
+    10 -> "DEVELOPER_ERROR: package com.vbboard.player + this APK's SHA-1 are not " +
+        "registered as an Android OAuth client in Google Cloud Console."
+    12500 -> "Google sign-in failed (SIGN_IN_FAILED): the OAuth client is not " +
+        "configured for this app."
+    12501 -> "Google sign-in was cancelled."
+    12502 -> "Google sign-in is already in progress."
+    else -> "Google sign-in failed (status code $code)."
+}
+
 @Composable
 fun VibeApp(vm: MainViewModel) {
     val state by vm.state.collectAsStateWithLifecycle()
@@ -34,15 +49,30 @@ fun VibeApp(vm: MainViewModel) {
     val signInLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            try {
-                GoogleSignIn.getSignedInAccountFromIntent(result.data)
-                    .getResult(ApiException::class.java)
-                vm.onSignedIn()
-            } catch (e: Exception) {
-                Log.e("VibeApp", "Google sign-in failed", e)
-                vm.onSignInFailed()
+        when (result.resultCode) {
+            Activity.RESULT_OK -> {
+                try {
+                    GoogleSignIn.getSignedInAccountFromIntent(result.data)
+                        .getResult(ApiException::class.java)
+                    vm.onSignedIn()
+                } catch (e: ApiException) {
+                    Log.e("VibeApp", "Google sign-in failed code=${e.statusCode}", e)
+                    vm.onSignInFailed(describeSignInError(e.statusCode))
+                } catch (e: Exception) {
+                    Log.e("VibeApp", "Google sign-in failed", e)
+                    vm.onSignInFailed(
+                        "Google sign-in failed: ${e.javaClass.simpleName}: ${e.message}"
+                    )
+                }
             }
+
+            Activity.RESULT_CANCELED ->
+                vm.onSignInFailed("Google sign-in was cancelled. Nothing was changed.")
+
+            else ->
+                vm.onSignInFailed(
+                    "Google sign-in failed (activity result code ${result.resultCode})."
+                )
         }
     }
 
