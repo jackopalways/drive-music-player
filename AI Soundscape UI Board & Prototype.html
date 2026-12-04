@@ -1,0 +1,1903 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Music Player — UI Design Board & Interactive Prototype</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Google Identity Services (for Google Drive OAuth2) -->
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
+
+    <style>
+        :root {
+            --bg-canvas: #0B0D17;
+            --card-surface: rgba(24, 28, 48, 0.72);
+            --primary-violet: #8A2BE2;
+            --accent-cyan: #00E5FF;
+            --accent-magenta: #EC4899;
+        }
+
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg-canvas);
+            color: #F8FAFC;
+            overflow-x: hidden;
+            margin: 0;
+        }
+
+        /* Blueprint Grid Background */
+        .blueprint-grid {
+            background-color: #0B0D17;
+            background-image: 
+                linear-gradient(to right, rgba(138, 43, 226, 0.06) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(0, 229, 255, 0.05) 1px, transparent 1px),
+                radial-gradient(circle at 50% 20%, rgba(138, 43, 226, 0.16), transparent 60%),
+                radial-gradient(circle at 80% 80%, rgba(0, 229, 255, 0.10), transparent 50%);
+            background-size: 44px 44px, 44px 44px, 100% 100%, 100% 100%;
+        }
+
+        /* Phone Device Bezel */
+        .phone-frame {
+            width: 356px;
+            max-width: 100%;
+            height: 750px;
+            background: linear-gradient(180deg, #101322 0%, #090B14 100%);
+            border-radius: 42px;
+            border: 2px solid rgba(255, 255, 255, 0.12);
+            box-shadow: 
+                0 30px 70px -15px rgba(0, 0, 0, 0.85),
+                0 0 0 1px rgba(138, 43, 226, 0.18),
+                inset 0 1px 1px rgba(255, 255, 255, 0.18);
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.35s ease;
+        }
+
+        .phone-frame:hover {
+            box-shadow: 
+                0 35px 80px -15px rgba(0, 0, 0, 0.9),
+                0 0 28px rgba(138, 43, 226, 0.25),
+                inset 0 1px 1px rgba(255, 255, 255, 0.22);
+        }
+
+        /* Glass Cards inside screens */
+        .glass-card {
+            background: rgba(24, 28, 48, 0.72);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.4);
+        }
+
+        .floating-spec-card {
+            background: rgba(19, 23, 40, 0.78);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55);
+        }
+
+        /* AI Central Orb Button */
+        .ai-play-orb {
+            background: linear-gradient(135deg, #00E5FF 0%, #8A2BE2 52%, #EC4899 100%);
+            box-shadow: 
+                0 0 24px rgba(0, 229, 255, 0.45),
+                0 0 42px rgba(138, 43, 226, 0.5),
+                inset 0 2px 4px rgba(255, 255, 255, 0.45);
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+
+        .ai-play-orb:hover {
+            transform: scale(1.06);
+            box-shadow: 
+                0 0 32px rgba(0, 229, 255, 0.65),
+                0 0 54px rgba(138, 43, 226, 0.7),
+                inset 0 2px 6px rgba(255, 255, 255, 0.6);
+        }
+
+        .ai-play-orb:active {
+            transform: scale(0.95);
+        }
+
+        @keyframes pulseGlow {
+            0%, 100% { opacity: 0.75; transform: scale(1); }
+            50% { opacity: 1; transform: scale(1.04); }
+        }
+
+        .animate-ai-pulse {
+            animation: pulseGlow 2.8s infinite ease-in-out;
+        }
+
+        /* Hide Scrollbars neatly while preserving scroll */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+
+        /* Custom thin scrollbar for inner lists */
+        .thin-scroll::-webkit-scrollbar {
+            width: 3px;
+        }
+        .thin-scroll::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.15);
+            border-radius: 99px;
+        }
+
+        /* Toggle Switch */
+        .toggle-track {
+            transition: background-color 0.25s ease;
+        }
+        .toggle-thumb {
+            transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+    </style>
+</head>
+<body class="blueprint-grid min-h-screen flex flex-col justify-between selection:bg-violet-500 selection:text-white">
+
+    <!-- =====================================================================
+         TOP DESIGN BOARD CONTROL HEADER
+    ====================================================================== -->
+    <header class="sticky top-0 z-40 border-b border-white/10 bg-[#0B0D17]/85 backdrop-blur-xl px-4 sm:px-8 py-3">
+        <div class="max-w-[1480px] mx-auto flex flex-wrap items-center justify-between gap-3">
+            <!-- Brand & Board Title -->
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-[#00E5FF] via-[#8A2BE2] to-[#EC4899] p-[1px] shadow-lg shadow-violet-500/25">
+                    <div class="w-full h-full bg-[#0E111E] rounded-[11px] flex items-center justify-center">
+                        <i data-lucide="sparkles" class="w-4 h-4 text-[#00E5FF]"></i>
+                    </div>
+                </div>
+                <div>
+                    <div class="flex items-center gap-2">
+                        <h1 class="text-sm sm:text-base font-bold tracking-tight text-white">AETHER AI — Music Player UI System</h1>
+                        <span class="hidden md:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-violet-500/15 text-violet-300 border border-violet-500/30">v2.4 Neural Audio</span>
+                    </div>
+                    <p class="text-[11px] text-slate-400 hidden sm:block">Interactive 3-Screen Design Board • Web Audio API Live Synth • Personalized for Rahul</p>
+                </div>
+            </div>
+
+            <!-- View Mode Switcher & Audio Status -->
+            <div class="flex items-center gap-2 sm:gap-3">
+                <!-- Google Drive Connect Button -->
+                <button id="btnOpenDriveModal" class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/30 text-xs text-emerald-300 font-semibold transition shadow-sm">
+                    <i data-lucide="hard-drive" class="w-3.5 h-3.5 text-emerald-400"></i>
+                    <span id="driveHeaderStatus">Connect Drive</span>
+                </button>
+
+                <!-- Live Audio Pill -->
+                <button id="globalAudioPill" class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 text-xs text-slate-300 transition">
+                    <span id="globalAudioDot" class="w-2 h-2 rounded-full bg-slate-500"></span>
+                    <span id="globalAudioLabel" class="font-medium">Audio Paused</span>
+                </button>
+
+                <!-- Mode Toggle Buttons -->
+                <div class="inline-flex p-1 rounded-xl bg-[#131729] border border-white/10">
+                    <button id="btnBoardView" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all bg-gradient-to-r from-[#8A2BE2] to-[#6D28D9] text-white shadow-md flex items-center gap-1.5">
+                        <i data-lucide="layout-grid" class="w-3.5 h-3.5"></i>
+                        <span>Full UI Design Board</span>
+                    </button>
+                    <button id="btnSingleView" class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all text-slate-400 hover:text-white flex items-center gap-1.5">
+                        <i data-lucide="smartphone" class="w-3.5 h-3.5"></i>
+                        <span>Single App Mode</span>
+                    </button>
+                </div>
+
+                <span class="hidden xl:inline-block text-xs text-slate-500 font-medium pl-2">Design Template / UI Board</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- =====================================================================
+         MAIN BOARD WORKSPACE
+    ====================================================================== -->
+    <main class="flex-1 w-full max-w-[1540px] mx-auto px-4 sm:px-6 py-6 sm:py-8 relative">
+
+        <!-- Single App Mobile Navigation Switcher (Visible only in Single App Mode) -->
+        <div id="singleModeBar" class="hidden max-w-md mx-auto mb-5">
+            <div class="grid grid-cols-3 gap-1.5 p-1.5 rounded-2xl glass-card">
+                <button data-target-screen="1" class="single-tab-btn py-2 px-3 rounded-xl text-xs font-semibold text-slate-400 hover:text-white transition">1. AI Discover</button>
+                <button data-target-screen="2" class="single-tab-btn py-2 px-3 rounded-xl text-xs font-semibold bg-violet-600/30 text-white border border-violet-400/30 transition">2. Now Playing</button>
+                <button data-target-screen="3" class="single-tab-btn py-2 px-3 rounded-xl text-xs font-semibold text-slate-400 hover:text-white transition">3. AI Insights</button>
+            </div>
+        </div>
+
+        <!-- BOARD FLEX/GRID CONTAINER -->
+        <div id="boardCanvas" class="flex flex-col xl:flex-row items-center xl:items-start justify-center gap-6 2xl:gap-8 relative">
+
+            <!-- ===============================================================
+                 LEFT FLOATING DESIGN SPEC ANNOTATIONS (Visible in Board Mode)
+            ================================================================ -->
+            <aside id="leftAnnotations" class="board-annotation hidden 2xl:flex flex-col justify-between w-52 pt-16 space-y-10 select-none">
+                <!-- App Icon & Micro-Widgets Showcase -->
+                <div class="floating-spec-card rounded-2xl p-4 space-y-4 relative">
+                    <div class="flex items-center justify-center gap-3">
+                        <div class="w-10 h-10 rounded-full bg-white/5 border border-white/10 flex items-center justify-center text-[#00E5FF] shadow-inner">
+                            <i data-lucide="sparkles" class="w-4 h-4"></i>
+                        </div>
+                        <div class="w-10 h-10 rounded-full bg-white/5 border border-white/10 flex items-center justify-center text-slate-300 relative">
+                            <i data-lucide="bell" class="w-4 h-4"></i>
+                            <span class="w-2 h-2 rounded-full bg-[#EC4899] absolute top-2.5 right-2.5"></span>
+                        </div>
+                    </div>
+                    <!-- Glowing App Icon -->
+                    <div class="mx-auto w-16 h-16 rounded-2xl bg-gradient-to-tr from-[#00E5FF] via-[#8A2BE2] to-[#EC4899] p-[1.5px] shadow-[0_0_25px_rgba(138,43,226,0.5)]">
+                        <div class="w-full h-full rounded-[15px] bg-[#121629] flex items-center justify-center relative overflow-hidden">
+                            <div class="absolute inset-0 bg-gradient-to-tr from-cyan-500/20 to-fuchsia-500/20"></div>
+                            <i data-lucide="headphones" class="w-7 h-7 text-white relative z-10"></i>
+                        </div>
+                    </div>
+                    <p class="text-[10px] text-center text-slate-400 font-medium tracking-wide uppercase">Neural Audio Icon</p>
+                </div>
+
+                <!-- Typography & Color Token Callout -->
+                <div class="pl-2 space-y-2 relative">
+                    <div class="flex items-center gap-2 text-xs text-slate-300 font-mono">
+                        <span class="w-2.5 h-2.5 rounded-full bg-[#8A2BE2] inline-block shadow-[0_0_8px_#8A2BE2]"></span>
+                        <span>Font: <strong class="text-white">Inter</strong></span>
+                    </div>
+                    <div class="text-[11px] font-mono text-slate-400 space-y-1">
+                        <div class="flex items-center gap-2">
+                            <span class="w-2.5 h-2.5 rounded-sm bg-[#8A2BE2]"></span>
+                            <span>Primary: #8A2BE2</span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span class="w-2.5 h-2.5 rounded-sm bg-[#00E5FF]"></span>
+                            <span>Accent: #00E5FF</span>
+                        </div>
+                        <div class="text-slate-500 pt-0.5">UI Design Board v2</div>
+                    </div>
+                    <!-- Dashed Pointer SVG -->
+                    <svg class="w-24 h-8 text-slate-500/60 overflow-visible" viewBox="0 0 100 30">
+                        <path d="M 5 5 Q 45 25 92 12" fill="none" stroke="currentColor" stroke-width="1.2" stroke-dasharray="3 3" />
+                        <path d="M 88 8 L 94 12 L 88 16" fill="none" stroke="currentColor" stroke-width="1.2" />
+                    </svg>
+                </div>
+
+                <!-- Mini AI Badge Widget -->
+                <div class="floating-spec-card rounded-2xl p-4 flex flex-col items-center justify-center relative">
+                    <div class="w-16 h-16 rounded-2xl bg-[#101426] border border-cyan-400/30 flex items-center justify-center shadow-[0_0_25px_rgba(0,229,255,0.2)]">
+                        <span class="font-bold text-sm tracking-wider bg-gradient-to-r from-[#00E5FF] to-[#EC4899] bg-clip-text text-transparent">&lt; AI &gt;</span>
+                    </div>
+                    <span class="text-[10px] text-slate-400 mt-2">Core Synth Engine</span>
+                </div>
+            </aside>
+
+            <!-- ===============================================================
+                 SCREEN 1: AI DISCOVER & MOOD
+            ================================================================ -->
+            <div id="screenWrapper1" class="screen-column flex flex-col items-center">
+                <h2 class="board-label text-base font-semibold text-white/90 mb-3.5 tracking-tight">AI Discover &amp; Mood</h2>
+
+                <div class="phone-frame">
+                    <!-- Status Bar -->
+                    <div class="px-6 pt-3 pb-1 flex items-center justify-between text-[11px] font-semibold text-slate-300">
+                        <span>9:41</span>
+                        <div class="w-20 h-4 bg-black rounded-full border border-white/5"></div>
+                        <div class="flex items-center gap-1.5">
+                            <i data-lucide="wifi" class="w-3 h-3"></i>
+                            <i data-lucide="battery-full" class="w-3.5 h-3.5 text-emerald-400"></i>
+                        </div>
+                    </div>
+
+                    <!-- Scrollable Content -->
+                    <div class="flex-1 overflow-y-auto no-scrollbar px-5 pt-2 pb-6 space-y-4">
+                        <!-- Top Greeting Header -->
+                        <div class="flex items-center justify-between">
+                            <button id="s1SearchToggle" class="w-9 h-9 rounded-full bg-white/5 hover:bg-white/10 border border-white/10 flex items-center justify-center text-slate-300 transition" title="Filter Tracks">
+                                <i data-lucide="search" class="w-4 h-4"></i>
+                            </button>
+
+                            <div class="flex items-center gap-2.5">
+                                <span class="text-sm font-semibold text-white">Hi, Rahul</span>
+                                <div class="w-9 h-9 rounded-full bg-gradient-to-tr from-[#00E5FF] to-[#8A2BE2] p-[1.5px]">
+                                    <img src="https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=120&q=80" alt="Rahul" class="w-full h-full rounded-full object-cover" onerror="this.src='https://placehold.co/80x80/1e1b4b/ffffff?text=R'">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Inline Search Input (Toggleable) -->
+                        <div id="s1SearchBox" class="hidden">
+                            <input id="s1SearchInput" type="text" placeholder="Filter mixes by mood or title..." class="w-full px-3.5 py-2 rounded-xl bg-white/5 border border-white/10 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-[#00E5FF]">
+                        </div>
+
+                        <!-- Hero Card: AI Mood Detector -->
+                        <div class="rounded-3xl p-4 relative overflow-hidden border border-violet-400/25 shadow-[0_12px_30px_rgba(138,43,226,0.2)]" style="background: linear-gradient(145deg, rgba(46, 26, 84, 0.88) 0%, rgba(19, 25, 48, 0.92) 60%, rgba(15, 38, 62, 0.88) 100%);">
+                            <div class="flex items-center justify-between mb-1">
+                                <span class="text-xs font-bold tracking-wide text-white flex items-center gap-1.5">
+                                    AI Mood Detector
+                                    <span class="w-1.5 h-1.5 rounded-full bg-[#00E5FF] animate-ping"></span>
+                                </span>
+                                <span id="activeMoodBadge" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#8A2BE2]/40 text-cyan-300 border border-cyan-400/30">Chill Vibe</span>
+                            </div>
+
+                            <!-- Neural Waveform + Glowing Brain Canvas -->
+                            <div class="relative h-24 w-full my-1 flex items-center justify-between">
+                                <canvas id="moodWaveCanvas" class="w-full h-full"></canvas>
+                                <!-- Glowing Neural Brain Icon Overlay -->
+                                <div class="absolute right-1 top-1/2 -translate-y-1/2 w-16 h-16 rounded-full bg-gradient-to-tr from-[#00E5FF]/20 to-[#EC4899]/25 border border-cyan-300/30 flex items-center justify-center shadow-[0_0_24px_rgba(0,229,255,0.35)] pointer-events-none">
+                                    <i data-lucide="brain-circuit" class="w-8 h-8 text-[#00E5FF]"></i>
+                                </div>
+                            </div>
+
+                            <p class="text-xs font-semibold text-white">How are you feeling today?</p>
+                            <p class="text-[11px] text-slate-300/80 mb-3">Let AI match your vibe.</p>
+
+                            <!-- Interactive Mood Pills -->
+                            <div id="moodPillsContainer" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                                <button data-mood="Chill" class="mood-pill px-3 py-1 rounded-full text-[11px] font-semibold bg-gradient-to-r from-[#8A2BE2] to-[#6366F1] text-white shadow-md whitespace-nowrap">Chill</button>
+                                <button data-mood="Energetic" class="mood-pill px-3 py-1 rounded-full text-[11px] font-medium bg-white/10 text-slate-300 hover:bg-white/15 whitespace-nowrap">Energetic</button>
+                                <button data-mood="Focused" class="mood-pill px-3 py-1 rounded-full text-[11px] font-medium bg-white/10 text-slate-300 hover:bg-white/15 whitespace-nowrap">Focused</button>
+                                <button data-mood="Melancholy" class="mood-pill px-3 py-1 rounded-full text-[11px] font-medium bg-white/10 text-slate-300 hover:bg-white/15 whitespace-nowrap">Melancholy</button>
+                            </div>
+                        </div>
+
+                        <!-- Section: AI Weekly Mix -->
+                        <div>
+                            <div class="flex items-center justify-between mb-2.5">
+                                <h3 class="text-xs font-bold text-white tracking-wide">AI Weekly Mix</h3>
+                                <span class="text-[10px] text-slate-400 flex items-center gap-0.5">Swipe <i data-lucide="chevron-right" class="w-3 h-3"></i></span>
+                            </div>
+
+                            <div id="weeklyMixGrid" class="grid grid-cols-2 gap-2.5">
+                                <!-- Populated via JS -->
+                            </div>
+                        </div>
+
+                        <!-- Section: Personalized for You -->
+                        <div>
+                            <div class="flex items-center justify-between mb-2.5">
+                                <h3 class="text-xs font-bold text-white tracking-wide">Personalized for You</h3>
+                                <span class="text-[10px] text-slate-400">Mini</span>
+                            </div>
+
+                            <div id="personalizedGrid" class="grid grid-cols-2 gap-2.5">
+                                <!-- Populated via JS -->
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Home Indicator -->
+                    <div class="py-2 flex justify-center">
+                        <div class="w-28 h-1 rounded-full bg-white/25"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Connector Arrow 1 -> 2 (Desktop Board Only) -->
+            <div class="board-annotation hidden xl:flex items-center self-center text-slate-500/70">
+                <svg width="36" height="24" viewBox="0 0 36 24">
+                    <line x1="2" y1="12" x2="30" y2="12" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 3" />
+                    <polyline points="25,7 31,12 25,17" fill="none" stroke="currentColor" stroke-width="1.5" />
+                </svg>
+            </div>
+
+            <!-- ===============================================================
+                 SCREEN 2: NOW PLAYING (AI-ENHANCED)
+            ================================================================ -->
+            <div id="screenWrapper2" class="screen-column flex flex-col items-center">
+                <h2 class="board-label text-base font-semibold text-white/90 mb-3.5 tracking-tight">Now Playing (AI-Enhanced)</h2>
+
+                <div class="phone-frame border-violet-500/30">
+                    <!-- Status Bar -->
+                    <div class="px-6 pt-3 pb-1 flex items-center justify-between text-[11px] font-semibold text-slate-300">
+                        <span>9:41</span>
+                        <div class="w-20 h-4 bg-black rounded-full border border-white/5"></div>
+                        <div class="flex items-center gap-1.5">
+                            <i data-lucide="wifi" class="w-3 h-3"></i>
+                            <i data-lucide="battery-full" class="w-3.5 h-3.5 text-emerald-400"></i>
+                        </div>
+                    </div>
+
+                    <!-- Top Bar -->
+                    <div class="px-5 py-2 flex items-center justify-between">
+                        <button id="s2BackBtn" class="flex items-center gap-1 text-xs text-slate-300 hover:text-white transition">
+                            <i data-lucide="chevron-left" class="w-4 h-4"></i>
+                            <span>Back</span>
+                        </button>
+
+                        <div class="px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-400/30 flex items-center gap-1.5">
+                            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                            <span class="text-[10px] font-semibold text-emerald-300">AI Smart Playlist</span>
+                        </div>
+
+                        <button id="s2MoreBtn" class="w-7 h-7 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center text-slate-300 transition" title="Toggle Audio Mute">
+                            <i data-lucide="more-horizontal" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+
+                    <!-- Scrollable Main Player Stage -->
+                    <div class="flex-1 overflow-y-auto no-scrollbar px-5 pt-1 pb-4 flex flex-col justify-between">
+                        
+                        <!-- Centerpiece Holographic 3D Neon Disc Artwork -->
+                        <div class="relative w-full aspect-square max-h-[235px] mx-auto rounded-3xl overflow-hidden bg-[#070913] border border-white/10 shadow-[0_18px_40px_rgba(0,0,0,0.75)] flex items-center justify-center">
+                            <canvas id="holoDiscCanvas" class="w-full h-full block"></canvas>
+                            
+                            <!-- AI Active Badge -->
+                            <div class="absolute bottom-2.5 right-2.5 px-2.5 py-1 rounded-lg bg-black/65 backdrop-blur-md border border-cyan-400/30 flex items-center gap-1.5">
+                                <span id="aiActivePulse" class="w-1.5 h-1.5 rounded-full bg-[#00E5FF]"></span>
+                                <span class="text-[10px] font-semibold text-white">AI Active</span>
+                            </div>
+                        </div>
+
+                        <!-- Track Title, Artist & Favorite Heart -->
+                        <div class="mt-3.5 flex items-center justify-between gap-2">
+                            <div class="min-w-0">
+                                <h3 id="npTitle" class="text-lg font-bold text-white truncate">Ethereal Echoes</h3>
+                                <p id="npArtist" class="text-xs text-slate-400 truncate">Luna &amp; The AI Ensemble</p>
+                            </div>
+                            <button id="npFavBtn" class="w-9 h-9 rounded-full bg-violet-500/20 border border-violet-400/30 flex items-center justify-center text-[#8A2BE2] hover:scale-105 active:scale-95 transition flex-shrink-0">
+                                <i id="npFavIcon" data-lucide="heart" class="w-4 h-4 fill-[#8A2BE2] text-[#8A2BE2]"></i>
+                            </button>
+                        </div>
+
+                        <!-- Interactive Multi-Bar Waveform Scrubber -->
+                        <div class="mt-3">
+                            <div id="waveformScrubber" class="h-9 w-full flex items-center justify-between gap-[2px] cursor-pointer px-0.5" title="Click anywhere to seek">
+                                <!-- 44 reactive bars injected via JS -->
+                            </div>
+                            <div class="flex justify-between text-[10px] font-mono text-slate-400 mt-1">
+                                <span id="npCurrentTime">01:42</span>
+                                <span id="npDurationTime">03:54</span>
+                            </div>
+                        </div>
+
+                        <!-- Transport Controls -->
+                        <div class="my-2 flex items-center justify-center gap-7">
+                            <button id="npPrevBtn" class="p-2 text-slate-300 hover:text-white active:scale-90 transition" title="Previous Track">
+                                <i data-lucide="skip-back" class="w-5 h-5 fill-current"></i>
+                            </button>
+
+                            <!-- Central Glowing AI Play/Pause Orb -->
+                            <button id="npPlayPauseBtn" class="ai-play-orb w-14 h-14 rounded-full flex items-center justify-center text-white font-bold text-xs tracking-wider relative" title="Play / Pause Neural Synth">
+                                <span id="npOrbLabel" class="flex items-center gap-0.5 drop-shadow">
+                                    <span class="text-[10px] opacity-80">&lt;</span>
+                                    <span>AI</span>
+                                    <span class="text-[10px] opacity-80">&gt;</span>
+                                </span>
+                            </button>
+
+                            <button id="npNextBtn" class="p-2 text-slate-300 hover:text-white active:scale-90 transition" title="Next Track">
+                                <i data-lucide="skip-forward" class="w-5 h-5 fill-current"></i>
+                            </button>
+                        </div>
+
+                        <!-- Bottom Card: AI Lyric Interpretation & Visualizer -->
+                        <div class="glass-card rounded-2xl p-3 mt-1 space-y-2">
+                            <div class="flex items-center justify-between">
+                                <span class="text-[11px] font-semibold text-white">AI Lyric Interpretation &amp; Visualizer</span>
+                                <!-- Working Toggle Switch -->
+                                <button id="lyricToggleBtn" role="switch" aria-checked="true" class="toggle-track w-9 h-5 rounded-full bg-[#00E5FF] p-0.5 flex items-center cursor-pointer">
+                                    <span id="lyricToggleThumb" class="toggle-thumb w-4 h-4 rounded-full bg-white shadow transform translate-x-4"></span>
+                                </button>
+                            </div>
+
+                            <!-- Synced Lyrics Display -->
+                            <div id="lyricContentArea" class="text-center py-0.5 transition-all">
+                                <p id="lyricLine1" class="text-xs font-medium text-[#00E5FF] truncate">"In the silence, the data hums..."</p>
+                                <p id="lyricLine2" class="text-[11px] text-slate-500 truncate mt-0.5">Harmonic resonance aligned at 96 BPM</p>
+                            </div>
+
+                            <!-- AI Insight Response Bubble (Hidden until user asks) -->
+                            <div id="aiResponseBubble" class="hidden text-[11px] bg-violet-950/70 border border-violet-400/30 rounded-xl p-2 text-violet-200 leading-relaxed">
+                            </div>
+
+                            <!-- Ask AI Prompt Bar -->
+                            <form id="askAiForm" class="flex items-center gap-2 bg-[#0B0E1A]/90 border border-white/10 rounded-xl px-2.5 py-1.5">
+                                <i data-lucide="mic" class="w-3.5 h-3.5 text-slate-400 flex-shrink-0"></i>
+                                <input id="askAiInput" type="text" placeholder="Ask AI about this song" class="bg-transparent text-[11px] text-white placeholder-slate-400 w-full focus:outline-none">
+                                <button type="submit" class="text-[#8A2BE2] hover:text-[#00E5FF] transition flex-shrink-0" title="Analyze Song">
+                                    <i data-lucide="audio-waveform" class="w-4 h-4"></i>
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+
+                    <!-- Home Indicator -->
+                    <div class="py-2 flex justify-center">
+                        <div class="w-28 h-1 rounded-full bg-white/25"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Connector Arrow 2 -> 3 (Desktop Board Only) -->
+            <div class="board-annotation hidden xl:flex items-center self-center text-slate-500/70">
+                <svg width="36" height="24" viewBox="0 0 36 24">
+                    <line x1="2" y1="12" x2="30" y2="12" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 3" />
+                    <polyline points="25,7 31,12 25,17" fill="none" stroke="currentColor" stroke-width="1.5" />
+                </svg>
+            </div>
+
+            <!-- ===============================================================
+                 SCREEN 3: AI PLAYLISTS & INSIGHTS
+            ================================================================ -->
+            <div id="screenWrapper3" class="screen-column flex flex-col items-center">
+                <h2 class="board-label text-base font-semibold text-white/90 mb-3.5 tracking-tight">AI Playlists &amp; Insights</h2>
+
+                <div class="phone-frame">
+                    <!-- Status Bar -->
+                    <div class="px-6 pt-3 pb-1 flex items-center justify-between text-[11px] font-semibold text-slate-300">
+                        <span>9:41</span>
+                        <div class="w-20 h-4 bg-black rounded-full border border-white/5"></div>
+                        <div class="flex items-center gap-1.5">
+                            <i data-lucide="wifi" class="w-3 h-3"></i>
+                            <i data-lucide="battery-full" class="w-3.5 h-3.5 text-emerald-400"></i>
+                        </div>
+                    </div>
+
+                    <!-- Header -->
+                    <div class="px-5 py-2.5 flex items-center gap-3">
+                        <button id="s3BackBtn" class="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center text-slate-300 transition">
+                            <i data-lucide="chevron-left" class="w-4 h-4"></i>
+                        </button>
+                        <h3 class="text-sm font-bold text-white">My AI Soundscape</h3>
+                    </div>
+
+                    <!-- Scrollable Content -->
+                    <div class="flex-1 overflow-y-auto no-scrollbar px-5 pt-1 pb-4 space-y-4">
+                        
+                        <!-- Card 1: Acoustic Personality — Vibe Map -->
+                        <div class="glass-card rounded-3xl p-4">
+                            <div class="flex items-center justify-between">
+                                <span class="text-xs font-bold text-white">Acoustic Personality</span>
+                                <i data-lucide="chevron-right" class="w-4 h-4 text-slate-400"></i>
+                            </div>
+                            <p class="text-[11px] text-slate-400 mt-0.5">Vibe Map</p>
+
+                            <!-- Multi-layered Spline Wave Visualization Canvas -->
+                            <div class="h-28 w-full my-2 relative">
+                                <canvas id="vibeMapCanvas" class="w-full h-full block"></canvas>
+                            </div>
+
+                            <!-- Interactive Stat Pills -->
+                            <div class="grid grid-cols-3 gap-2 pt-1 border-t border-white/5 text-center">
+                                <div class="p-1.5 rounded-xl hover:bg-white/5 transition cursor-pointer" onclick="triggerVibeBoost('Ambient')">
+                                    <div class="flex items-center justify-center gap-1 text-[11px] font-semibold text-white">
+                                        <span class="w-2 h-2 rounded-full bg-[#00E5FF]"></span>
+                                        <span>Ambient</span>
+                                    </div>
+                                    <p id="statAmbient" class="text-[10px] text-slate-400 mt-0.5">68% Map</p>
+                                </div>
+                                <div class="p-1.5 rounded-xl hover:bg-white/5 transition cursor-pointer" onclick="triggerVibeBoost('Focus')">
+                                    <div class="flex items-center justify-center gap-1 text-[11px] font-semibold text-white">
+                                        <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+                                        <span>Focus</span>
+                                    </div>
+                                    <p id="statFocus" class="text-[10px] text-slate-400 mt-0.5">62% Map</p>
+                                </div>
+                                <div class="p-1.5 rounded-xl hover:bg-white/5 transition cursor-pointer" onclick="triggerVibeBoost('Synthwave')">
+                                    <div class="flex items-center justify-center gap-1 text-[11px] font-semibold text-white">
+                                        <span class="w-2 h-2 rounded-full bg-[#EC4899]"></span>
+                                        <span>Synth</span>
+                                    </div>
+                                    <p id="statSynth" class="text-[10px] text-slate-400 mt-0.5">24% Map</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Section: AI-Generated Playlists -->
+                        <div>
+                            <div class="flex items-center justify-between mb-2">
+                                <h4 class="text-xs font-bold text-white flex items-center gap-1.5">
+                                    <span id="s3QueueTitle">AI-Generated Playlists</span>
+                                    <span id="s3DriveBadge" class="hidden px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[9px] border border-emerald-400/30">DRIVE LIVE</span>
+                                </h4>
+                                <span id="aiPlaylistCount" class="text-[10px] text-cyan-400 font-medium">3 Adaptive</span>
+                            </div>
+
+                            <div id="aiPlaylistsList" class="space-y-2 max-h-[215px] overflow-y-auto thin-scroll pr-0.5">
+                                <!-- Populated via JS -->
+                            </div>
+                        </div>
+
+                        <!-- Bottom AI Action Pills -->
+                        <div class="pt-1 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                            <button id="btnAutoGenerate" class="px-3 py-1.5 rounded-full text-[11px] font-semibold bg-[#8A2BE2]/25 text-violet-200 border border-[#8A2BE2]/60 hover:bg-[#8A2BE2]/40 active:scale-95 transition whitespace-nowrap flex items-center gap-1">
+                                <i data-lucide="sparkles" class="w-3 h-3 text-[#00E5FF]"></i>
+                                <span>Auto-generate</span>
+                            </button>
+                            <button id="btnTransitionFader" class="px-3 py-1.5 rounded-full text-[11px] font-medium bg-white/5 text-slate-300 border border-white/10 hover:bg-white/10 active:scale-95 transition whitespace-nowrap">
+                                Transition Fader
+                            </button>
+                            <button id="btnGenreMorph" class="px-3 py-1.5 rounded-full text-[11px] font-medium bg-white/5 text-slate-300 border border-white/10 hover:bg-white/10 active:scale-95 transition whitespace-nowrap">
+                                Genre Morph
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Home Indicator -->
+                    <div class="py-2 flex justify-center">
+                        <div class="w-28 h-1 rounded-full bg-white/25"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ===============================================================
+                 RIGHT FLOATING DESIGN SPEC ANNOTATIONS (Visible in Board Mode)
+            ================================================================ -->
+            <aside id="rightAnnotations" class="board-annotation hidden 2xl:flex flex-col justify-between w-52 pt-16 space-y-12 select-none">
+                <!-- Typography & Vibe Map Metrics -->
+                <div class="space-y-4 text-xs font-mono text-slate-300">
+                    <div class="flex items-start gap-2">
+                        <svg class="w-8 h-6 text-slate-500 mt-1 flex-shrink-0" viewBox="0 0 32 24">
+                            <path d="M 30 4 Q 14 4 4 18" fill="none" stroke="currentColor" stroke-width="1.2" stroke-dasharray="3 3" />
+                            <path d="M 2 13 L 4 19 L 9 16" fill="none" stroke="currentColor" stroke-width="1.2" />
+                        </svg>
+                        <div class="space-y-1">
+                            <div>Font: <span class="text-white font-semibold">Inter</span></div>
+                            <div class="text-slate-400">Primary: #8A2BE2</div>
+                            <div class="text-slate-400">Cyan: #00E5FF</div>
+                        </div>
+                    </div>
+
+                    <div class="pl-4 border-l border-dashed border-white/15 space-y-3">
+                        <div>
+                            <div class="text-white font-semibold">Typography: 48%</div>
+                            <div class="text-[11px] text-slate-400">Hierarchy Scale</div>
+                        </div>
+                        <div>
+                            <div class="text-white font-semibold">Vibe Map: 60%</div>
+                            <div class="text-[11px] text-slate-400">Neural Telemetry</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Interactive Quick-Toggle Chips Mirror -->
+                <div class="floating-spec-card rounded-2xl p-4 space-y-2.5">
+                    <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold mb-1">Interactive AI Actions</div>
+                    <button onclick="document.getElementById('btnAutoGenerate').click()" class="w-full text-left px-3 py-1.5 rounded-full text-xs font-medium bg-[#8A2BE2]/25 text-violet-200 border border-violet-400/40 hover:bg-[#8A2BE2]/40 transition">
+                        Auto-generate
+                    </button>
+                    <button onclick="document.getElementById('btnTransitionFader').click()" class="w-full text-left px-3 py-1.5 rounded-full text-xs font-medium bg-white/5 text-slate-300 border border-white/10 hover:bg-white/10 transition">
+                        Transition Fader
+                    </button>
+                    <button onclick="document.getElementById('btnGenreMorph').click()" class="w-full text-left px-3 py-1.5 rounded-full text-xs font-medium bg-white/5 text-slate-300 border border-white/10 hover:bg-white/10 transition">
+                        Genre Morph
+                    </button>
+                </div>
+            </aside>
+
+        </div>
+    </main>
+
+    <!-- Non-Intrusive Toast Notification -->
+    <div id="toastMsg" class="fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-2xl floating-spec-card text-xs font-medium text-white flex items-center gap-2 opacity-0 translate-y-3 pointer-events-none transition-all duration-300">
+        <i data-lucide="sparkles" class="w-4 h-4 text-[#00E5FF]"></i>
+        <span id="toastText">AI Action Triggered</span>
+    </div>
+
+    <!-- =====================================================================
+         GOOGLE DRIVE CONNECTION & SEQUENTIAL QUEUE MODAL
+    ====================================================================== -->
+    <div id="driveModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 backdrop-blur-md p-4">
+        <div class="w-full max-w-md rounded-3xl floating-spec-card border border-white/15 p-6 space-y-5 relative">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-10 h-10 rounded-2xl bg-gradient-to-tr from-emerald-500/20 to-cyan-500/20 border border-emerald-400/30 flex items-center justify-center text-emerald-400">
+                        <i data-lucide="cloud" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-base font-bold text-white">Google Drive Music Sync</h3>
+                        <p class="text-[11px] text-slate-400">Stream &amp; auto-play your Drive audio sequentially</p>
+                    </div>
+                </div>
+                <button id="btnCloseDriveModal" class="w-8 h-8 rounded-full bg-white/5 hover:bg-white/10 flex items-center justify-center text-slate-400 hover:text-white transition">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+
+            <!-- Option 1: Official Google Drive OAuth2 Sign-In -->
+            <div class="rounded-2xl bg-white/[0.03] border border-white/10 p-4 space-y-3">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-semibold text-white">1. Connect Google Drive Account</span>
+                    <span class="text-[10px] px-2 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-400/25">Read-Only API</span>
+                </div>
+                <p class="text-[11px] text-slate-400 leading-relaxed">
+                    Enter your Google Cloud OAuth 2.0 <strong class="text-slate-200">Client ID</strong> (with Google Drive API enabled) to fetch all <code class="text-cyan-300">.mp3 / .m4a / .wav / .ogg</code> tracks from your Drive.
+                </p>
+                <input id="googleClientIdInput" type="text" placeholder="1234567890-xxxx.apps.googleusercontent.com" class="w-full px-3.5 py-2 rounded-xl bg-[#0B0D17] border border-white/15 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400">
+                <button id="btnGoogleOAuthSignIn" class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-slate-950 font-bold text-xs flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20 transition">
+                    <i data-lucide="log-in" class="w-4 h-4"></i>
+                    <span>Sign in with Google &amp; Load Drive Songs</span>
+                </button>
+            </div>
+
+            <!-- Option 2: Direct Drive Synced Folder / Local Audio Files Fallback -->
+            <div class="rounded-2xl bg-white/[0.03] border border-white/10 p-4 space-y-2.5">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-semibold text-white">2. Quick Select Audio Folder / Files</span>
+                    <span class="text-[10px] text-slate-400">No API Key Needed</span>
+                </div>
+                <p class="text-[11px] text-slate-400">
+                    Select your synced Google Drive folder or local audio files to queue and play them sequentially right away.
+                </p>
+                <label class="w-full py-2.5 px-4 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-white font-semibold text-xs flex items-center justify-center gap-2 cursor-pointer transition">
+                    <i data-lucide="folder-open" class="w-4 h-4 text-[#00E5FF]"></i>
+                    <span>Choose Audio Files / Drive Folder</span>
+                    <input id="localAudioPicker" type="file" accept="audio/*" multiple class="hidden">
+                </label>
+            </div>
+
+            <!-- Sequential Auto-Play Toggle Info -->
+            <div class="flex items-center justify-between text-[11px] text-slate-300 pt-1 border-t border-white/10">
+                <span class="flex items-center gap-1.5">
+                    <i data-lucide="repeat" class="w-3.5 h-3.5 text-[#00E5FF]"></i>
+                    Sequential Auto-Play Queue
+                </span>
+                <span class="text-emerald-400 font-semibold">Enabled (1 → 2 → 3...)</span>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * ====================================================================
+         * 1. DATA MODELS (Tracks, Moods, AI Playlists, Lyrics)
+         * ====================================================================
+         */
+        let tracks = [
+            {
+                id: 0,
+                title: "Ethereal Echoes",
+                artist: "Luna & The AI Ensemble",
+                mood: "Chill",
+                bpm: 96,
+                duration: 234, // 03:54
+                liked: true,
+                source: "synth",
+                lyric1: '"In the silence, the data hums..."',
+                lyric2: "Harmonic resonance aligned at 96 BPM",
+                aiInsight: "Ethereal Echoes blends warm analog pads with 96 BPM binaural synth arpeggios, optimized for calm evening focus and deep relaxation.",
+                chords: [
+                    [146.83, 174.61, 220.00, 261.63],
+                    [116.54, 174.61, 220.00, 293.66],
+                    [98.00,  146.83, 174.61, 261.63],
+                    [110.00, 164.81, 220.00, 329.63]
+                ],
+                arp: [587.33, 659.25, 698.46, 880.00, 698.46, 659.25]
+            },
+            {
+                id: 1,
+                title: "Neon Drift",
+                artist: "Kairo Neural Synth",
+                mood: "Energetic",
+                bpm: 118,
+                duration: 208,
+                liked: false,
+                lyric1: '"Electric currents light the midnight avenue..."',
+                lyric2: "High-energy retrowave pulse • 118 BPM",
+                aiInsight: "Neon Drift features a driving 118 BPM sub-bassline and bright cyan lead arpeggios engineered to boost dopamine and creative momentum.",
+                chords: [
+                    [164.81, 196.00, 246.94, 329.63],
+                    [130.81, 164.81, 196.00, 261.63],
+                    [98.00,  146.83, 196.00, 246.94],
+                    [146.83, 220.00, 293.66, 369.99]
+                ],
+                arp: [659.25, 739.99, 783.99, 987.77, 1174.66, 987.77]
+            },
+            {
+                id: 2,
+                title: "Focus Beat AI",
+                artist: "Deep Cortex Audio",
+                mood: "Focused",
+                bpm: 88,
+                duration: 245,
+                liked: true,
+                lyric1: '"Alpha waves lock into crystalline clarity..."',
+                lyric2: "40Hz gamma-entrained ambient textures",
+                aiInsight: "Focus Beat AI minimizes vocal distractions and stabilizes mid-range frequencies to support sustained coding and study sessions.",
+                chords: [
+                    [130.81, 196.00, 246.94, 329.63],
+                    [110.00, 164.81, 246.94, 261.63],
+                    [87.31,  174.61, 220.00, 329.63],
+                    [98.00,  146.83, 246.94, 329.63]
+                ],
+                arp: [523.25, 659.25, 783.99, 987.77, 783.99, 659.25]
+            },
+            {
+                id: 3,
+                title: "Lofi Sanctuary",
+                artist: "Sora & Rain Engine",
+                mood: "Melancholy",
+                bpm: 78,
+                duration: 196,
+                liked: false,
+                lyric1: '"Raindrops trace memories across glass..."',
+                lyric2: "Warm tape saturation • 78 BPM downtempo",
+                aiInsight: "Lofi Sanctuary pairs nostalgic Rhodes-style chords with gentle 78 BPM rhythms ideal for late-night reflection.",
+                chords: [
+                    [174.61, 220.00, 261.63, 329.63],
+                    [164.81, 196.00, 246.94, 293.66],
+                    [146.83, 174.61, 220.00, 261.63],
+                    [130.81, 164.81, 196.00, 246.94]
+                ],
+                arp: [440.00, 523.25, 659.25, 783.99, 659.25, 523.25]
+            }
+        ];
+
+        const weeklyMixCards = [
+            {
+                title: "AI Weekly Mix",
+                subtitle: "Curated for Rahul",
+                trackIndex: 0,
+                cover: "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=400&q=80",
+                glow: "from-violet-600/40 to-cyan-500/40"
+            },
+            {
+                title: "Neon Drift",
+                subtitle: "Cyber Synthwave",
+                trackIndex: 1,
+                cover: "https://images.unsplash.com/photo-1550684848-fac1c5b4e853?auto=format&fit=crop&w=400&q=80",
+                glow: "from-fuchsia-600/40 to-indigo-600/40"
+            }
+        ];
+
+        const personalizedCards = [
+            {
+                title: "Focus Beat AI",
+                subtitle: "Deep Flow State",
+                trackIndex: 2,
+                cover: "https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=400&q=80"
+            },
+            {
+                title: "Lofi Sanctuary",
+                subtitle: "Ambient Chill",
+                trackIndex: 3,
+                cover: "https://images.unsplash.com/photo-1507608616759-54f48f0af0ee?auto=format&fit=crop&w=400&q=80"
+            }
+        ];
+
+        let aiGeneratedPlaylists = [
+            {
+                title: "Rainy Afternoon (Adaptive)",
+                subtitle: "AI Generated • 14 tracks",
+                trackIndex: 3,
+                cover: "https://images.unsplash.com/photo-1515694346937-94d85e41e6f0?auto=format&fit=crop&w=200&q=80"
+            },
+            {
+                title: "Late Night Coding (High Focus)",
+                subtitle: "AI Generated • 22 tracks",
+                trackIndex: 2,
+                cover: "https://images.unsplash.com/photo-1526374965328-7f61d4dc18c5?auto=format&fit=crop&w=200&q=80"
+            },
+            {
+                title: "Commute Relief",
+                subtitle: "AI Generated • 18 tracks",
+                trackIndex: 0,
+                cover: "https://images.unsplash.com/photo-1534447677768-be436bb09401?auto=format&fit=crop&w=200&q=80"
+            }
+        ];
+
+        /**
+         * ====================================================================
+         * 2. WEB AUDIO API + GOOGLE DRIVE / REAL AUDIO STREAMING ENGINE
+         * ====================================================================
+         */
+        class NeuralAudioEngine {
+            constructor() {
+                this.ctx = null;
+                this.masterGain = null;
+                this.analyser = null;
+                this.isPlaying = false;
+                this.isMuted = false;
+                this.timer = null;
+                this.step = 0;
+                this.currentTrack = tracks[0];
+
+                // HTML5 Audio element for Google Drive & Local audio files
+                this.htmlAudio = new Audio();
+                this.htmlAudio.crossOrigin = "anonymous";
+                this.mediaSourceConnected = false;
+                this.activeBlobUrl = null;
+                this.onTrackEndedCallback = null;
+
+                this.htmlAudio.addEventListener("ended", () => {
+                    if (typeof this.onTrackEndedCallback === "function") {
+                        this.onTrackEndedCallback();
+                    }
+                });
+
+                this.htmlAudio.addEventListener("loadedmetadata", () => {
+                    if (this.htmlAudio.duration && isFinite(this.htmlAudio.duration)) {
+                        this.currentTrack.duration = Math.floor(this.htmlAudio.duration);
+                        document.getElementById("npDurationTime").textContent = formatTime(this.currentTrack.duration);
+                    }
+                });
+            }
+
+            init() {
+                if (this.ctx) return;
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                this.ctx = new AudioCtx();
+
+                this.masterGain = this.ctx.createGain();
+                this.masterGain.gain.value = 0.65;
+
+                this.analyser = this.ctx.createAnalyser();
+                this.analyser.fftSize = 128;
+                this.analyser.smoothingTimeConstant = 0.82;
+
+                this.masterGain.connect(this.analyser);
+                this.analyser.connect(this.ctx.destination);
+
+                // Route HTML5 Audio through the Web Audio Analyser for live holographic disc reactivity
+                if (!this.mediaSourceConnected) {
+                    try {
+                        const mediaSrc = this.ctx.createMediaElementSource(this.htmlAudio);
+                        mediaSrc.connect(this.masterGain);
+                        this.mediaSourceConnected = true;
+                    } catch (e) {
+                        // Fallback if CORS prevents WebAudio node attachment on remote stream
+                    }
+                }
+            }
+
+            async setTrack(track) {
+                this.currentTrack = track;
+                this.step = 0;
+                this.stopLoop();
+                this.htmlAudio.pause();
+
+                if (this.activeBlobUrl) {
+                    URL.revokeObjectURL(this.activeBlobUrl);
+                    this.activeBlobUrl = null;
+                }
+
+                if (track.source === "gdrive") {
+                    try {
+                        showToast(`Buffering from Drive: ${track.title}...`);
+                        const res = await fetch(`https://www.googleapis.com/drive/v3/files/${track.driveFileId}?alt=media`, {
+                            headers: { Authorization: `Bearer ${state.driveAccessToken}` }
+                        });
+                        if (!res.ok) throw new Error("Drive stream fetch failed");
+                        const blob = await res.blob();
+                        this.activeBlobUrl = URL.createObjectURL(blob);
+                        this.htmlAudio.src = this.activeBlobUrl;
+                        if (this.isPlaying) await this.htmlAudio.play();
+                    } catch (err) {
+                        showToast("Drive token expired or file restricted. Skipping...");
+                        if (typeof this.onTrackEndedCallback === "function") {
+                            setTimeout(() => this.onTrackEndedCallback(), 1000);
+                        }
+                    }
+                } else if (track.source === "local") {
+                    this.htmlAudio.src = track.objectUrl;
+                    if (this.isPlaying) await this.htmlAudio.play();
+                } else {
+                    if (this.isPlaying) this.startLoop();
+                }
+            }
+
+            async start() {
+                this.init();
+                if (this.ctx.state === "suspended") await this.ctx.resume();
+                if (this.isPlaying) return;
+                this.isPlaying = true;
+
+                if (this.currentTrack.source === "gdrive" || this.currentTrack.source === "local") {
+                    if (this.htmlAudio.src) {
+                        await this.htmlAudio.play();
+                    } else {
+                        await this.setTrack(this.currentTrack);
+                    }
+                } else {
+                    this.startLoop();
+                }
+            }
+
+            pause() {
+                this.isPlaying = false;
+                this.stopLoop();
+                this.htmlAudio.pause();
+            }
+
+            seek(seconds) {
+                if (this.currentTrack.source === "gdrive" || this.currentTrack.source === "local") {
+                    if (isFinite(this.htmlAudio.duration)) {
+                        this.htmlAudio.currentTime = seconds;
+                    }
+                }
+            }
+
+            toggleMute() {
+                this.isMuted = !this.isMuted;
+                this.htmlAudio.muted = this.isMuted;
+                if (this.masterGain) {
+                    this.masterGain.gain.setTargetAtTime(this.isMuted ? 0 : 0.65, this.ctx.currentTime, 0.04);
+                }
+                return this.isMuted;
+            }
+
+            startLoop() {
+                const stepMs = (60 / this.currentTrack.bpm / 2) * 1000;
+                const runStep = () => {
+                    if (!this.isPlaying) return;
+                    this.playStep(this.step);
+                    this.step = (this.step + 1) % 32;
+                };
+                runStep();
+                this.timer = setInterval(runStep, stepMs);
+            }
+
+            stopLoop() {
+                if (this.timer) {
+                    clearInterval(this.timer);
+                    this.timer = null;
+                }
+            }
+
+            playStep(step) {
+                if (!this.ctx) return;
+                const now = this.ctx.currentTime;
+                const track = this.currentTrack;
+                const stepDur = 60 / track.bpm / 2;
+                const chord = track.chords[Math.floor(step / 8) % track.chords.length];
+
+                // Pad Chord every bar
+                if (step % 8 === 0) {
+                    chord.forEach((freq, idx) => {
+                        const osc = this.ctx.createOscillator();
+                        const gain = this.ctx.createGain();
+                        osc.type = idx % 2 === 0 ? "triangle" : "sine";
+                        osc.frequency.setValueAtTime(freq, now);
+                        osc.detune.setValueAtTime((idx - 1.5) * 5, now);
+
+                        const dur = stepDur * 8;
+                        gain.gain.setValueAtTime(0.001, now);
+                        gain.gain.linearRampToValueAtTime(0.055, now + 0.3);
+                        gain.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+
+                        osc.connect(gain);
+                        gain.connect(this.masterGain);
+                        osc.start(now);
+                        osc.stop(now + dur + 0.05);
+                    });
+                }
+
+                // Bell Arpeggio
+                if (step % 2 === 0) {
+                    const note = track.arp[step % track.arp.length];
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = "sine";
+                    osc.frequency.setValueAtTime(note, now);
+
+                    gain.gain.setValueAtTime(0.001, now);
+                    gain.gain.linearRampToValueAtTime(0.04, now + 0.02);
+                    gain.gain.exponentialRampToValueAtTime(0.0005, now + stepDur * 2);
+
+                    osc.connect(gain);
+                    gain.connect(this.masterGain);
+                    osc.start(now);
+                    osc.stop(now + stepDur * 2.1);
+                }
+
+                // Soft Kick on beats 1 and 3
+                if (step % 4 === 0) {
+                    const kick = this.ctx.createOscillator();
+                    const kGain = this.ctx.createGain();
+                    kick.type = "sine";
+                    kick.frequency.setValueAtTime(110, now);
+                    kick.frequency.exponentialRampToValueAtTime(36, now + 0.14);
+
+                    kGain.gain.setValueAtTime(0.2, now);
+                    kGain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+
+                    kick.connect(kGain);
+                    kGain.connect(this.masterGain);
+                    kick.start(now);
+                    kick.stop(now + 0.25);
+                }
+            }
+        }
+
+        const audioEngine = new NeuralAudioEngine();
+
+        /**
+         * ====================================================================
+         * 3. APPLICATION STATE & INTERACTIVE CONTROLLERS
+         * ====================================================================
+         */
+        const state = {
+            viewMode: "board", // "board" | "single"
+            activeSingleScreen: 2,
+            currentTrackIdx: 0,
+            isPlaying: false,
+            currentTime: 102, // 01:42 default as in design board
+            selectedMood: "Chill",
+            lyricsEnabled: true,
+            vibePhase: 0,
+            discRotation: 0,
+            progressInterval: null,
+            driveAccessToken: null,
+            driveConnected: false
+        };
+
+        // Sequential Auto-Play Handler when a Google Drive or Local track ends
+        audioEngine.onTrackEndedCallback = () => {
+            const nextIdx = (state.currentTrackIdx + 1) % tracks.length;
+            showToast(`Auto-playing next: ${tracks[nextIdx].title}`);
+            selectTrack(nextIdx, true);
+        };
+
+        // Toast Helper
+        let toastTimer = null;
+        function showToast(msg) {
+            const toast = document.getElementById("toastMsg");
+            document.getElementById("toastText").textContent = msg;
+            toast.classList.remove("opacity-0", "translate-y-3");
+            toast.classList.add("opacity-100", "translate-y-0");
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                toast.classList.add("opacity-0", "translate-y-3");
+                toast.classList.remove("opacity-100", "translate-y-0");
+            }, 2400);
+        }
+
+        function formatTime(sec) {
+            const m = Math.floor(sec / 60);
+            const s = Math.floor(sec % 60);
+            return `${m < 10 ? "0" : ""}${m}:${s < 10 ? "0" : ""}${s}`;
+        }
+
+        // View Mode Switching ("Full UI Design Board" vs "Single App Mode")
+        function setViewMode(mode) {
+            state.viewMode = mode;
+            const btnBoard = document.getElementById("btnBoardView");
+            const btnSingle = document.getElementById("btnSingleView");
+            const singleBar = document.getElementById("singleModeBar");
+            const annotations = document.querySelectorAll(".board-annotation");
+            const labels = document.querySelectorAll(".board-label");
+
+            if (mode === "board") {
+                btnBoard.className = "px-3 py-1.5 rounded-lg text-xs font-semibold transition-all bg-gradient-to-r from-[#8A2BE2] to-[#6D28D9] text-white shadow-md flex items-center gap-1.5";
+                btnSingle.className = "px-3 py-1.5 rounded-lg text-xs font-semibold transition-all text-slate-400 hover:text-white flex items-center gap-1.5";
+                singleBar.classList.add("hidden");
+                annotations.forEach(el => el.classList.remove("hidden"));
+                labels.forEach(el => el.classList.remove("hidden"));
+                [1, 2, 3].forEach(n => {
+                    document.getElementById(`screenWrapper${n}`).classList.remove("hidden");
+                });
+            } else {
+                btnSingle.className = "px-3 py-1.5 rounded-lg text-xs font-semibold transition-all bg-gradient-to-r from-[#8A2BE2] to-[#6D28D9] text-white shadow-md flex items-center gap-1.5";
+                btnBoard.className = "px-3 py-1.5 rounded-lg text-xs font-semibold transition-all text-slate-400 hover:text-white flex items-center gap-1.5";
+                singleBar.classList.remove("hidden");
+                annotations.forEach(el => el.classList.add("hidden"));
+                labels.forEach(el => el.classList.add("hidden"));
+                setSingleScreen(state.activeSingleScreen);
+            }
+        }
+
+        function setSingleScreen(screenNum) {
+            state.activeSingleScreen = screenNum;
+            [1, 2, 3].forEach(n => {
+                const wrapper = document.getElementById(`screenWrapper${n}`);
+                if (state.viewMode === "single") {
+                    wrapper.classList.toggle("hidden", n !== screenNum);
+                }
+            });
+            document.querySelectorAll(".single-tab-btn").forEach(btn => {
+                const target = Number(btn.dataset.targetScreen);
+                if (target === screenNum) {
+                    btn.className = "single-tab-btn py-2 px-3 rounded-xl text-xs font-semibold bg-violet-600/35 text-white border border-violet-400/40 transition";
+                } else {
+                    btn.className = "single-tab-btn py-2 px-3 rounded-xl text-xs font-semibold text-slate-400 hover:text-white transition";
+                }
+            });
+        }
+
+        // Load Track into Screen 2
+        function selectTrack(idx, autoPlay = true) {
+            state.currentTrackIdx = idx;
+            const track = tracks[idx];
+            state.currentTime = idx === 0 && !autoPlay ? 102 : 0;
+
+            document.getElementById("npTitle").textContent = track.title;
+            document.getElementById("npArtist").textContent = track.artist;
+            document.getElementById("npCurrentTime").textContent = formatTime(state.currentTime);
+            document.getElementById("npDurationTime").textContent = formatTime(track.duration);
+            document.getElementById("lyricLine1").textContent = track.lyric1;
+            document.getElementById("lyricLine2").textContent = track.lyric2;
+            document.getElementById("aiResponseBubble").classList.add("hidden");
+
+            // Favorite Icon Sync
+            const favIcon = document.getElementById("npFavIcon");
+            if (track.liked) {
+                favIcon.classList.add("fill-[#8A2BE2]", "text-[#8A2BE2]");
+                favIcon.classList.remove("text-slate-400");
+            } else {
+                favIcon.classList.remove("fill-[#8A2BE2]", "text-[#8A2BE2]");
+                favIcon.classList.add("text-slate-400");
+            }
+
+            audioEngine.setTrack(track);
+            updateWaveformScrubber();
+
+            if (autoPlay) {
+                startPlayback();
+                if (state.viewMode === "single") {
+                    setSingleScreen(2);
+                }
+            }
+        }
+
+        function startPlayback() {
+            state.isPlaying = true;
+            audioEngine.start();
+            syncPlaybackUI();
+            clearInterval(state.progressInterval);
+            state.progressInterval = setInterval(() => {
+                if (!state.isPlaying) return;
+                const track = tracks[state.currentTrackIdx];
+
+                if (track.source === "gdrive" || track.source === "local") {
+                    state.currentTime = audioEngine.htmlAudio.currentTime || 0;
+                } else {
+                    state.currentTime += 0.5;
+                    if (state.currentTime >= track.duration) {
+                        state.currentTime = 0;
+                        selectTrack((state.currentTrackIdx + 1) % tracks.length, true);
+                        return;
+                    }
+                }
+
+                document.getElementById("npCurrentTime").textContent = formatTime(state.currentTime);
+                updateWaveformScrubber();
+            }, 400);
+        }
+                document.getElementById("npCurrentTime").textContent = formatTime(state.currentTime);
+                updateWaveformScrubber();
+            }, 500);
+        }
+
+        function pausePlayback() {
+            state.isPlaying = false;
+            audioEngine.pause();
+            clearInterval(state.progressInterval);
+            syncPlaybackUI();
+        }
+
+        function togglePlayback() {
+            if (state.isPlaying) pausePlayback();
+            else startPlayback();
+        }
+
+        function syncPlaybackUI() {
+            const dot = document.getElementById("globalAudioDot");
+            const label = document.getElementById("globalAudioLabel");
+            const orb = document.getElementById("npPlayPauseBtn");
+            const aiPulse = document.getElementById("aiActivePulse");
+
+            if (state.isPlaying) {
+                dot.className = "w-2 h-2 rounded-full bg-[#00E5FF] animate-ping";
+                label.textContent = `Playing: ${tracks[state.currentTrackIdx].title}`;
+                orb.classList.add("animate-ai-pulse");
+                aiPulse.className = "w-1.5 h-1.5 rounded-full bg-[#00E5FF] animate-ping";
+            } else {
+                dot.className = "w-2 h-2 rounded-full bg-slate-500";
+                label.textContent = "Audio Paused";
+                orb.classList.remove("animate-ai-pulse");
+                aiPulse.className = "w-1.5 h-1.5 rounded-full bg-[#00E5FF]";
+            }
+        }
+
+        /**
+         * ====================================================================
+         * 4. RENDER SCREEN CARDS & WAVEFORM SCRUBBER
+         * ====================================================================
+         */
+        function renderDiscoverCards(filterText = "") {
+            const q = filterText.trim().toLowerCase();
+
+            // Weekly Mix Cards
+            const weeklyContainer = document.getElementById("weeklyMixGrid");
+            weeklyContainer.innerHTML = weeklyMixCards
+                .filter(c => !q || c.title.toLowerCase().includes(q))
+                .map(card => `
+                    <div onclick="selectTrack(${card.trackIndex}, true)" class="group cursor-pointer rounded-2xl p-2 glass-card hover:border-violet-400/40 transition-all">
+                        <div class="relative aspect-square rounded-xl overflow-hidden mb-2 bg-slate-900">
+                            <img src="${card.cover}" alt="${card.title}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" onerror="this.src='https://placehold.co/300x300/1e1b4b/00e5ff?text=AI+Mix'">
+                            <div class="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent"></div>
+                            <div class="absolute bottom-2 right-2 w-7 h-7 rounded-full bg-[#8A2BE2] text-white flex items-center justify-center shadow-lg opacity-90 group-hover:scale-110 transition">
+                                <i data-lucide="play" class="w-3.5 h-3.5 fill-current ml-0.5"></i>
+                            </div>
+                        </div>
+                        <p class="text-xs font-semibold text-white truncate">${card.title}</p>
+                        <p class="text-[10px] text-slate-400 truncate">${card.subtitle}</p>
+                    </div>
+                `).join("");
+
+            // Personalized Cards
+            const persContainer = document.getElementById("personalizedGrid");
+            persContainer.innerHTML = personalizedCards
+                .filter(c => !q || c.title.toLowerCase().includes(q))
+                .map(card => `
+                    <div onclick="selectTrack(${card.trackIndex}, true)" class="group cursor-pointer rounded-2xl p-2 glass-card hover:border-cyan-400/40 transition-all">
+                        <div class="relative aspect-[4/3] rounded-xl overflow-hidden mb-1.5 bg-slate-900">
+                            <img src="${card.cover}" alt="${card.title}" class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" onerror="this.src='https://placehold.co/300x220/172554/38bdf8?text=AI'">
+                            <div class="absolute inset-0 bg-gradient-to-t from-black/70 via-transparent to-transparent"></div>
+                            <div class="absolute bottom-1.5 right-1.5 w-6 h-6 rounded-full bg-black/60 backdrop-blur border border-white/20 text-white flex items-center justify-center group-hover:bg-[#00E5FF] group-hover:text-slate-950 transition">
+                                <i data-lucide="play" class="w-3 h-3 fill-current ml-0.5"></i>
+                            </div>
+                        </div>
+                        <p class="text-[11px] font-semibold text-white truncate">${card.title}</p>
+                    </div>
+                `).join("");
+
+            lucide.createIcons();
+        }
+
+        function renderAIPlaylists() {
+            const container = document.getElementById("aiPlaylistsList");
+            document.getElementById("aiPlaylistCount").textContent = state.driveConnected
+                ? `${tracks.length} Sequential`
+                : `${aiGeneratedPlaylists.length} Adaptive`;
+
+            container.innerHTML = aiGeneratedPlaylists.map((pl, index) => {
+                const isActive = state.driveConnected && pl.trackIndex === state.currentTrackIdx;
+                return `
+                <div onclick="selectTrack(${pl.trackIndex}, true)" class="group cursor-pointer glass-card ${isActive ? 'border-emerald-400/60 bg-emerald-500/10' : 'hover:border-violet-400/40'} rounded-2xl p-2.5 flex items-center justify-between gap-2.5 transition">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        <img src="${pl.cover}" alt="${pl.title}" class="w-10 h-10 rounded-xl object-cover flex-shrink-0" onerror="this.src='https://placehold.co/100x100/1e1b4b/ffffff?text=AI'">
+                        <div class="min-w-0">
+                            <p class="text-xs font-semibold ${isActive ? 'text-emerald-300' : 'text-white'} truncate group-hover:text-[#00E5FF] transition">${pl.title}</p>
+                            <p class="text-[10px] text-slate-400 truncate">${pl.subtitle}</p>
+                        </div>
+                    </div>
+                    <i data-lucide="${isActive ? 'volume-2' : 'chevron-right'}" class="w-4 h-4 ${isActive ? 'text-emerald-400 animate-pulse' : 'text-slate-500 group-hover:text-white'} flex-shrink-0 transition"></i>
+                </div>
+            `}).join("");
+
+            lucide.createIcons();
+        }
+
+        // Build 44-bar Waveform Scrubber
+        const barHeights = [22, 35, 28, 45, 68, 52, 85, 95, 64, 78, 100, 72, 48, 88, 92, 60, 42, 75, 84, 55, 38, 65, 80, 50, 32, 58, 70, 44, 28, 62, 76, 48, 35, 54, 68, 42, 30, 48, 60, 38, 25, 40, 30, 20];
+
+        function initWaveformScrubber() {
+            const scrubber = document.getElementById("waveformScrubber");
+            scrubber.innerHTML = barHeights.map((h, i) => `
+                <div data-bar-idx="${i}" class="wf-bar flex-1 rounded-full transition-all duration-150" style="height: ${h}%;"></div>
+            `).join("");
+
+            scrubber.addEventListener("click", (e) => {
+                const rect = scrubber.getBoundingClientRect();
+                const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+                const track = tracks[state.currentTrackIdx];
+                state.currentTime = ratio * track.duration;
+                audioEngine.seek(state.currentTime);
+                document.getElementById("npCurrentTime").textContent = formatTime(state.currentTime);
+                updateWaveformScrubber();
+            });
+
+            updateWaveformScrubber();
+        }
+
+        function updateWaveformScrubber() {
+            const track = tracks[state.currentTrackIdx];
+            const progressRatio = state.currentTime / track.duration;
+            const activeCutoff = Math.floor(progressRatio * barHeights.length);
+            const bars = document.querySelectorAll(".wf-bar");
+
+            bars.forEach((bar, i) => {
+                if (i <= activeCutoff) {
+                    // Cyan to Purple neon gradient across played bars
+                    bar.style.background = i < activeCutoff * 0.55 ? "#00E5FF" : "#9D4EDD";
+                    bar.style.boxShadow = "0 0 6px rgba(0, 229, 255, 0.45)";
+                } else {
+                    bar.style.background = "rgba(255, 255, 255, 0.2)";
+                    bar.style.boxShadow = "none";
+                }
+            });
+        }
+
+        /**
+         * ====================================================================
+         * 5. LIVE ANIMATED CANVASES (Mood Wave, 3D Holo Disc, Vibe Map)
+         * ====================================================================
+         */
+        function animateCanvases() {
+            state.vibePhase += state.isPlaying ? 0.055 : 0.022;
+            if (state.isPlaying) {
+                state.discRotation += 0.018;
+            }
+
+            drawMoodDetectorWave();
+            drawHolographicVinylDisc();
+            drawAcousticVibeMap();
+
+            requestAnimationFrame(animateCanvases);
+        }
+
+        // Canvas 1: AI Mood Detector Neural Frequency Bars
+        function drawMoodDetectorWave() {
+            const canvas = document.getElementById("moodWaveCanvas");
+            if (!canvas) return;
+            const ctx = canvas.getContext("2d");
+            const rect = canvas.getBoundingClientRect();
+            if (canvas.width !== rect.width || canvas.height !== rect.height) {
+                canvas.width = rect.width;
+                canvas.height = rect.height;
+            }
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            const totalBars = 34;
+            const maxW = canvas.width - 74; // Leave room for right brain badge
+            const step = maxW / totalBars;
+            const midY = canvas.height / 2;
+
+            for (let i = 0; i < totalBars; i++) {
+                const wave1 = Math.sin(i * 0.35 + state.vibePhase * 1.4);
+                const wave2 = Math.cos(i * 0.22 - state.vibePhase);
+                const envelope = Math.sin((i / totalBars) * Math.PI);
+                const amp = Math.max(4, Math.abs(wave1 * 0.6 + wave2 * 0.4) * (canvas.height * 0.42) * envelope);
+
+                const x = i * step + 4;
+                const grad = ctx.createLinearGradient(0, midY - amp, 0, midY + amp);
+                grad.addColorStop(0, "#00E5FF");
+                grad.addColorStop(0.5, "#8A2BE2");
+                grad.addColorStop(1, "#EC4899");
+
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.roundRect(x, midY - amp, 2.5, amp * 2, 2);
+                ctx.fill();
+            }
+        }
+
+        // Canvas 2: Holographic 3D Neon Disc & Particle Ring
+        function drawHolographicVinylDisc() {
+            const canvas = document.getElementById("holoDiscCanvas");
+            if (!canvas) return;
+            const ctx = canvas.getContext("2d");
+            const rect = canvas.getBoundingClientRect();
+            if (canvas.width !== rect.width || canvas.height !== rect.height) {
+                canvas.width = rect.width;
+                canvas.height = rect.height;
+            }
+
+            const w = canvas.width;
+            const h = canvas.height;
+            const cx = w / 2;
+            const cy = h / 2;
+            ctx.clearRect(0, 0, w, h);
+
+            // Deep Space Nebula Background Glow
+            const bgGrad = ctx.createRadialGradient(cx, cy, 10, cx, cy, w * 0.55);
+            bgGrad.addColorStop(0, "rgba(138, 43, 226, 0.35)");
+            bgGrad.addColorStop(0.5, "rgba(0, 229, 255, 0.12)");
+            bgGrad.addColorStop(1, "rgba(7, 9, 19, 0)");
+            ctx.fillStyle = bgGrad;
+            ctx.fillRect(0, 0, w, h);
+
+            // Audio reactivity boost
+            let audioBoost = 0;
+            if (audioEngine.analyser && state.isPlaying) {
+                const freqData = new Uint8Array(audioEngine.analyser.frequencyBinCount);
+                audioEngine.analyser.getByteFrequencyData(freqData);
+                audioBoost = (freqData[2] || 0) / 255 * 8;
+            }
+
+            // Tilted Holographic Rings
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.rotate(-0.35);
+            ctx.scale(1, 0.78);
+
+            const ringCount = 9;
+            for (let r = 0; r < ringCount; r++) {
+                const radius = 26 + r * 9.5 + (r % 2 === 0 ? audioBoost * 0.5 : 0);
+                ctx.beginPath();
+                ctx.arc(0, 0, radius, 0, Math.PI * 2);
+                ctx.strokeStyle = r % 2 === 0
+                    ? `rgba(0, 229, 255, ${0.85 - r * 0.07})`
+                    : `rgba(236, 72, 153, ${0.85 - r * 0.07})`;
+                ctx.lineWidth = r === ringCount - 1 ? 2.5 : 1.4;
+                ctx.shadowColor = r % 2 === 0 ? "#00E5FF" : "#EC4899";
+                ctx.shadowBlur = 12;
+                ctx.stroke();
+            }
+
+            // Orbiting Energy Sparks
+            for (let p = 0; p < 28; p++) {
+                const angle = (p / 28) * Math.PI * 2 + state.discRotation * (p % 2 === 0 ? 1.5 : -1);
+                const dist = 45 + (p * 3.1) % 68;
+                const px = Math.cos(angle) * dist;
+                const py = Math.sin(angle) * dist;
+
+                ctx.fillStyle = p % 2 === 0 ? "#00E5FF" : "#E879F9";
+                ctx.beginPath();
+                ctx.arc(px, py, (p % 3 === 0 ? 2 : 1.2), 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // Glowing Center Core
+            const coreGrad = ctx.createRadialGradient(0, 0, 2, 0, 0, 24);
+            coreGrad.addColorStop(0, "#FFFFFF");
+            coreGrad.addColorStop(0.4, "#00E5FF");
+            coreGrad.addColorStop(1, "rgba(138, 43, 226, 0)");
+            ctx.fillStyle = coreGrad;
+            ctx.beginPath();
+            ctx.arc(0, 0, 24, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.restore();
+        }
+
+        // Canvas 3: Acoustic Personality Vibe Map (Smooth Layered Spline Waves)
+        function drawAcousticVibeMap() {
+            const canvas = document.getElementById("vibeMapCanvas");
+            if (!canvas) return;
+            const ctx = canvas.getContext("2d");
+            const rect = canvas.getBoundingClientRect();
+            if (canvas.width !== rect.width || canvas.height !== rect.height) {
+                canvas.width = rect.width;
+                canvas.height = rect.height;
+            }
+
+            const w = canvas.width;
+            const h = canvas.height;
+            const midY = h * 0.54;
+            ctx.clearRect(0, 0, w, h);
+
+            // Subtle vertical grid guide lines
+            ctx.strokeStyle = "rgba(255, 255, 255, 0.06)";
+            ctx.lineWidth = 1;
+            for (let g = 1; g <= 4; g++) {
+                const gx = (w / 5) * g;
+                ctx.beginPath();
+                ctx.moveTo(gx, 6);
+                ctx.lineTo(gx, h - 6);
+                ctx.stroke();
+            }
+
+            const waves = [
+                { color1: "rgba(0, 229, 255, 0.45)", color2: "rgba(0, 229, 255, 0.02)", stroke: "#00E5FF", freq: 0.032, phase: state.vibePhase, amp: 32 },
+                { color1: "rgba(236, 72, 153, 0.42)", color2: "rgba(138, 43, 226, 0.02)", stroke: "#EC4899", freq: 0.042, phase: -state.vibePhase * 0.8 + 1.4, amp: 28 },
+                { color1: "rgba(251, 191, 36, 0.32)", color2: "rgba(251, 191, 36, 0.01)", stroke: "#FBBF24", freq: 0.026, phase: state.vibePhase * 0.6 + 2.5, amp: 22 }
+            ];
+
+            waves.forEach(wv => {
+                ctx.beginPath();
+                ctx.moveTo(0, midY);
+                for (let x = 0; x <= w; x += 3) {
+                    const bell = Math.pow(Math.sin((x / w) * Math.PI), 1.5);
+                    const yOffset = Math.sin(x * wv.freq + wv.phase) * wv.amp * bell;
+                    ctx.lineTo(x, midY - yOffset);
+                }
+                for (let x = w; x >= 0; x -= 3) {
+                    const bell = Math.pow(Math.sin((x / w) * Math.PI), 1.5);
+                    const yOffset = Math.sin(x * wv.freq + wv.phase) * (wv.amp * 0.65) * bell;
+                    ctx.lineTo(x, midY + yOffset);
+                }
+                ctx.closePath();
+
+                const fillGrad = ctx.createLinearGradient(0, 0, w, 0);
+                fillGrad.addColorStop(0, wv.color2);
+                fillGrad.addColorStop(0.5, wv.color1);
+                fillGrad.addColorStop(1, wv.color2);
+
+                ctx.fillStyle = fillGrad;
+                ctx.fill();
+                ctx.strokeStyle = wv.stroke;
+                ctx.lineWidth = 1.3;
+                ctx.stroke();
+            });
+        }
+
+        // Interactive Vibe Boost on Screen 3
+        window.triggerVibeBoost = function(category) {
+            if (category === "Ambient") document.getElementById("statAmbient").textContent = "74% Map";
+            if (category === "Focus") document.getElementById("statFocus").textContent = "69% Map";
+            if (category === "Synthwave") document.getElementById("statSynth").textContent = "31% Map";
+            showToast(`Recalibrated Vibe Map: ${category} Boosted`);
+        };
+
+        /**
+         * ====================================================================
+         * 6. EVENT BINDINGS & INITIALIZATION
+         * ====================================================================
+         */
+        document.addEventListener("DOMContentLoaded", () => {
+            lucide.createIcons();
+            renderDiscoverCards();
+            renderAIPlaylists();
+            initWaveformScrubber();
+            selectTrack(0, false);
+            requestAnimationFrame(animateCanvases);
+
+            // Top View Switcher
+            document.getElementById("btnBoardView").addEventListener("click", () => setViewMode("board"));
+            document.getElementById("btnSingleView").addEventListener("click", () => setViewMode("single"));
+
+            // Single Mode Tabs
+            document.querySelectorAll(".single-tab-btn").forEach(btn => {
+                btn.addEventListener("click", () => setSingleScreen(Number(btn.dataset.targetScreen)));
+            });
+
+            // Global Audio Pill
+            document.getElementById("globalAudioPill").addEventListener("click", togglePlayback);
+
+            // Screen 1: Search Toggle & Filter
+            document.getElementById("s1SearchToggle").addEventListener("click", () => {
+                const box = document.getElementById("s1SearchBox");
+                box.classList.toggle("hidden");
+                if (!box.classList.contains("hidden")) {
+                    document.getElementById("s1SearchInput").focus();
+                }
+            });
+            document.getElementById("s1SearchInput").addEventListener("input", (e) => {
+                renderDiscoverCards(e.target.value);
+            });
+
+            // Screen 1: Mood Pills
+            document.querySelectorAll(".mood-pill").forEach(pill => {
+                pill.addEventListener("click", () => {
+                    const mood = pill.dataset.mood;
+                    state.selectedMood = mood;
+                    document.getElementById("activeMoodBadge").textContent = `${mood} Vibe`;
+
+                    document.querySelectorAll(".mood-pill").forEach(p => {
+                        p.className = "mood-pill px-3 py-1 rounded-full text-[11px] font-medium bg-white/10 text-slate-300 hover:bg-white/15 whitespace-nowrap";
+                    });
+                    pill.className = "mood-pill px-3 py-1 rounded-full text-[11px] font-semibold bg-gradient-to-r from-[#8A2BE2] to-[#6366F1] text-white shadow-md whitespace-nowrap";
+
+                    const moodIdx = tracks.findIndex(t => t.mood === mood);
+                    if (moodIdx !== -1) {
+                        selectTrack(moodIdx, true);
+                        showToast(`AI matched "${tracks[moodIdx].title}" for ${mood} mood`);
+                    }
+                });
+            });
+
+            // Screen 2: Transport & Back/More Controls
+            document.getElementById("npPlayPauseBtn").addEventListener("click", togglePlayback);
+            document.getElementById("npPrevBtn").addEventListener("click", () => {
+                const prev = (state.currentTrackIdx - 1 + tracks.length) % tracks.length;
+                selectTrack(prev, true);
+            });
+            document.getElementById("npNextBtn").addEventListener("click", () => {
+                const next = (state.currentTrackIdx + 1) % tracks.length;
+                selectTrack(next, true);
+            });
+            document.getElementById("s2BackBtn").addEventListener("click", () => {
+                if (state.viewMode === "single") setSingleScreen(1);
+                else showToast("Viewing Full 3-Screen Design Board");
+            });
+            document.getElementById("s3BackBtn").addEventListener("click", () => {
+                if (state.viewMode === "single") setSingleScreen(2);
+                else showToast("Viewing Full 3-Screen Design Board");
+            });
+            document.getElementById("s2MoreBtn").addEventListener("click", () => {
+                const muted = audioEngine.toggleMute();
+                showToast(muted ? "Neural Synth Muted" : "Neural Synth Unmuted");
+            });
+
+            // Screen 2: Favorite Heart
+            document.getElementById("npFavBtn").addEventListener("click", () => {
+                const track = tracks[state.currentTrackIdx];
+                track.liked = !track.liked;
+                selectTrack(state.currentTrackIdx, state.isPlaying);
+                showToast(track.liked ? `Saved "${track.title}" to AI Favorites` : "Removed from Favorites");
+            });
+
+            // Screen 2: Lyric Visualizer Switch
+            document.getElementById("lyricToggleBtn").addEventListener("click", () => {
+                state.lyricsEnabled = !state.lyricsEnabled;
+                const trackEl = document.getElementById("lyricToggleBtn");
+                const thumbEl = document.getElementById("lyricToggleThumb");
+                const contentEl = document.getElementById("lyricContentArea");
+
+                if (state.lyricsEnabled) {
+                    trackEl.classList.replace("bg-white/15", "bg-[#00E5FF]");
+                    thumbEl.classList.add("translate-x-4");
+                    contentEl.classList.remove("opacity-25", "blur-[1px]");
+                } else {
+                    trackEl.classList.replace("bg-[#00E5FF]", "bg-white/15");
+                    thumbEl.classList.remove("translate-x-4");
+                    contentEl.classList.add("opacity-25", "blur-[1px]");
+                }
+            });
+
+            // Screen 2: Ask AI About This Song Form
+            document.getElementById("askAiForm").addEventListener("submit", (e) => {
+                e.preventDefault();
+                const input = document.getElementById("askAiInput");
+                const bubble = document.getElementById("aiResponseBubble");
+                const track = tracks[state.currentTrackIdx];
+                const userQ = input.value.trim();
+
+                bubble.textContent = userQ
+                    ? `AI Analysis (${track.title}): ${track.aiInsight}`
+                    : track.aiInsight;
+                bubble.classList.remove("hidden");
+                input.value = "";
+            });
+
+            // Screen 3: Bottom AI Action Pills
+            const generatedIdeas = [
+                { title: "Quantum Stargaze (Neural)", subtitle: "AI Generated • 16 tracks", trackIndex: 0, cover: "https://images.unsplash.com/photo-1462331940025-496dfbfc7564?auto=format&fit=crop&w=200&q=80" },
+                { title: "Midnight Neon Sprint", subtitle: "AI Generated • 20 tracks", trackIndex: 1, cover: "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=200&q=80" }
+            ];
+            let genCounter = 0;
+
+            document.getElementById("btnAutoGenerate").addEventListener("click", () => {
+                const newItem = generatedIdeas[genCounter % generatedIdeas.length];
+                genCounter++;
+                aiGeneratedPlaylists.unshift(newItem);
+                renderAIPlaylists();
+                showToast(`Generated "${newItem.title}"`);
+            });
+
+            document.getElementById("btnTransitionFader").addEventListener("click", (e) => {
+                e.currentTarget.classList.toggle("border-[#00E5FF]");
+                e.currentTarget.classList.toggle("text-[#00E5FF]");
+                showToast("AI Harmonic Crossfade (8s) Toggled");
+            });
+
+            document.getElementById("btnGenreMorph").addEventListener("click", () => {
+                const next = (state.currentTrackIdx + 1) % tracks.length;
+                selectTrack(next, true);
+                showToast(`Genre Morphed → ${tracks[next].mood}`);
+            });
+
+            /**
+             * ================================================================
+             * 7. GOOGLE DRIVE OAUTH2 & SEQUENTIAL QUEUE INTEGRATION
+             * ================================================================
+             */
+            const driveModal = document.getElementById("driveModal");
+            const savedClientId = localStorage.getItem("aether_gdrive_client_id");
+            if (savedClientId) {
+                document.getElementById("googleClientIdInput").value = savedClientId;
+            }
+
+            document.getElementById("btnOpenDriveModal").addEventListener("click", () => {
+                driveModal.classList.remove("hidden");
+                driveModal.classList.add("flex");
+            });
+
+            document.getElementById("btnCloseDriveModal").addEventListener("click", () => {
+                driveModal.classList.add("hidden");
+                driveModal.classList.remove("flex");
+            });
+
+            // Google Identity Services Token Client Flow
+            document.getElementById("btnGoogleOAuthSignIn").addEventListener("click", () => {
+                const clientId = document.getElementById("googleClientIdInput").value.trim();
+                if (!clientId) {
+                    showToast("Please enter a valid Google OAuth Client ID");
+                    return;
+                }
+                localStorage.setItem("aether_gdrive_client_id", clientId);
+
+                if (!window.google || !google.accounts || !google.accounts.oauth2) {
+                    showToast("Google Identity SDK still loading, try again in 1s");
+                    return;
+                }
+
+                const tokenClient = google.accounts.oauth2.initTokenClient({
+                    client_id: clientId,
+                    scope: "https://www.googleapis.com/auth/drive.readonly",
+                    callback: async (tokenResponse) => {
+                        if (tokenResponse && tokenResponse.access_token) {
+                            state.driveAccessToken = tokenResponse.access_token;
+                            await fetchGoogleDriveSongs(tokenResponse.access_token);
+                        }
+                    }
+                });
+                tokenClient.requestAccessToken({ prompt: "consent" });
+            });
+
+            async function fetchGoogleDriveSongs(accessToken) {
+                try {
+                    showToast("Scanning Google Drive for audio tracks...");
+                    const query = encodeURIComponent("mimeType contains 'audio/' and trashed = false");
+                    const fields = encodeURIComponent("files(id, name, mimeType, size)");
+                    const url = `https://www.googleapis.com/drive/v3/files?q=${query}&fields=${fields}&pageSize=50&orderBy=name`;
+
+                    const response = await fetch(url, {
+                        headers: { Authorization: `Bearer ${accessToken}` }
+                    });
+
+                    if (!response.ok) throw new Error("Google Drive API request failed");
+                    const data = await response.json();
+                    const files = data.files || [];
+
+                    if (files.length === 0) {
+                        showToast("No audio files (.mp3/.wav/.m4a) found in Drive");
+                        return;
+                    }
+
+                    loadExternalQueueIntoPlayer(
+                        files.map((file, i) => ({
+                            id: i,
+                            title: file.name.replace(/\.[^/.]+$/, ""),
+                            artist: "Google Drive Cloud",
+                            mood: "Drive",
+                            bpm: 100,
+                            duration: 180,
+                            liked: false,
+                            source: "gdrive",
+                            driveFileId: file.id,
+                            lyric1: `"Streaming directly from Google Drive (${i + 1}/${files.length})..."`,
+                            lyric2: "Sequential Auto-Play Queue Active",
+                            aiInsight: `"${file.name}" is streaming directly from your Google Drive with seamless sequential auto-play to the next track.`
+                        })),
+                        "Google Drive Connected"
+                    );
+                } catch (err) {
+                    showToast("Error connecting to Google Drive API");
+                }
+            }
+
+            // Local / Synced Drive Folder Picker Handler
+            document.getElementById("localAudioPicker").addEventListener("change", (e) => {
+                const fileList = Array.from(e.target.files || []).filter(f => f.type.startsWith("audio/"));
+                if (fileList.length === 0) {
+                    showToast("Please select valid audio files");
+                    return;
+                }
+
+                loadExternalQueueIntoPlayer(
+                    fileList.map((file, i) => ({
+                        id: i,
+                        title: file.name.replace(/\.[^/.]+$/, ""),
+                        artist: "Drive Synced Folder",
+                        mood: "Drive",
+                        bpm: 100,
+                        duration: 180,
+                        liked: false,
+                        source: "local",
+                        objectUrl: URL.createObjectURL(file),
+                        lyric1: `"Playing track ${i + 1} of ${fileList.length} in sequence..."`,
+                        lyric2: "Sequential Auto-Play Queue Active",
+                        aiInsight: `"${file.name}" loaded from your selected Drive folder and queued for sequential playback.`
+                    })),
+                    `${fileList.length} Drive Tracks Loaded`
+                );
+            });
+
+            function loadExternalQueueIntoPlayer(newTracks, badgeLabel) {
+                tracks = newTracks;
+                state.driveConnected = true;
+
+                // Update Header & Screen 3 Queue UI
+                document.getElementById("driveHeaderStatus").textContent = badgeLabel;
+                document.getElementById("s3QueueTitle").textContent = "Google Drive Queue";
+                document.getElementById("s3DriveBadge").classList.remove("hidden");
+
+                aiGeneratedPlaylists = tracks.map((t, idx) => ({
+                    title: `${idx + 1}. ${t.title}`,
+                    subtitle: `${t.artist} • Auto-Next`,
+                    trackIndex: idx,
+                    cover: "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=200&q=80"
+                }));
+
+                renderAIPlaylists();
+                driveModal.classList.add("hidden");
+                driveModal.classList.remove("flex");
+
+                // Start playing from track #1 sequentially
+                selectTrack(0, true);
+                showToast(`${badgeLabel} — Playing sequentially!`);
+            }
+        });
+    </script>
+</body>
+</html>
