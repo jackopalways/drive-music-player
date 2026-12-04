@@ -37,28 +37,36 @@ Tap **Sign in with Google to list Drive music**. Requires a Google Cloud project
 ```bash
 git push -u origin main
 ```
-**Actions → Build APK**. When it finishes, a **Release** is created and the run
-summary shows the direct link:
-```
-https://github.com/<you>/<repo>/releases/download/build-<run>/app-debug.apk
-```
+**Actions → Build APK**. On success a **Release** is created. Two links:
+
+- Stable (always newest): `https://github.com/<you>/<repo>/releases/download/latest/app-debug.apk`
+- This build: `https://github.com/<you>/<repo>/releases/download/build-<run>/app-debug.apk`
+
+Both are also printed in the run **Summary**.
+
+## Background playback
+Playback runs in a foreground `MediaSessionService` (`player/PlaybackService.kt`),
+so music keeps playing when you leave the app and a media notification with
+play/pause/seek controls appears. Private Drive files are streamed with the
+bearer token via `data/AuthStore.kt`.
 
 ## Limitations
 - Link mode needs the item shared as "Anyone with the link".
 - Folder support uses the public `embeddedfolderview` page (best effort).
-- Background playback / media notification not implemented (foreground only).
+- Next / Previous are not wired to a queue yet (single-track playback).
 
 ## Project structure
 ```
 app/src/main/java/com/vbboard/player/
   MainActivity.kt
-  MainViewModel.kt
-  data/DriveLink.kt          # link -> file id -> stream url
-  data/LinkRepository.kt     # resolve links/folders + persist
-  data/DriveRepository.kt    # sign-in: list Drive audio
+  MainViewModel.kt            # talks to MediaController
+  data/DriveLink.kt           # link -> file id -> stream url
+  data/LinkRepository.kt      # resolve links/folders + persist
+  data/DriveRepository.kt     # sign-in: list Drive audio
+  data/AuthStore.kt           # bearer token for the service
   data/DriveTrack.kt
-  player/PlayerManager.kt    # ExoPlayer (public + token streaming)
-  ui/VibeApp.kt              # navigation + Google Sign-In
+  player/PlaybackService.kt   # MediaSessionService (background + notification)
+  ui/VibeApp.kt               # navigation + Google Sign-In
   ui/HomeScreen.kt
   ui/LibraryScreen.kt
   ui/NowPlayingScreen.kt
