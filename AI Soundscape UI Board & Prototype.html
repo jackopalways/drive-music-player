@@ -4,14 +4,14 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>AI Music Player — UI Design Board & Interactive Prototype</title>
-    <!-- Tailwind CSS -->
-    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Tailwind CSS (built statically — see tailwind.css) -->
+    <link rel="stylesheet" href="tailwind.css">
     <!-- Google Fonts: Inter -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
     <!-- Lucide Icons -->
-    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://unpkg.com/lucide@1.87.0"></script>
     <!-- Google Identity Services (for Google Drive OAuth2) -->
     <script src="https://accounts.google.com/gsi/client" async defer></script>
 
@@ -710,10 +710,17 @@
                 <p class="text-[11px] text-slate-400 leading-relaxed">
                     Enter your Google Cloud OAuth 2.0 <strong class="text-slate-200">Client ID</strong> (with Google Drive API enabled) to fetch all <code class="text-cyan-300">.mp3 / .m4a / .wav / .ogg</code> tracks from your Drive.
                 </p>
+                <p class="text-[10px] text-slate-500 leading-relaxed">
+                    Must be a <strong class="text-slate-300">Web application</strong> Client ID with this page's exact URL listed under <strong class="text-slate-300">Authorized JavaScript origins</strong>. Serve this file over <code class="text-cyan-400">http(s)://</code> — opening it as <code class="text-cyan-400">file://</code> will be rejected by Google.
+                </p>
                 <input id="googleClientIdInput" type="text" placeholder="1234567890-xxxx.apps.googleusercontent.com" class="w-full px-3.5 py-2 rounded-xl bg-[#0B0D17] border border-white/15 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400">
                 <button id="btnGoogleOAuthSignIn" class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-slate-950 font-bold text-xs flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20 transition">
                     <i data-lucide="log-in" class="w-4 h-4"></i>
                     <span>Sign in with Google &amp; Load Drive Songs</span>
+                </button>
+                <button id="btnDisconnectDrive" class="hidden w-full py-2 px-4 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-slate-300 hover:text-white font-semibold text-xs flex items-center justify-center gap-2 transition">
+                    <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+                    <span>Disconnect &amp; Revoke Access</span>
                 </button>
             </div>
 
@@ -830,7 +837,7 @@
             }
         ];
 
-        const weeklyMixCards = [
+        let weeklyMixCards = [
             {
                 title: "AI Weekly Mix",
                 subtitle: "Curated for Rahul",
@@ -847,7 +854,7 @@
             }
         ];
 
-        const personalizedCards = [
+        let personalizedCards = [
             {
                 title: "Focus Beat AI",
                 subtitle: "Deep Flow State",
@@ -883,6 +890,12 @@
             }
         ];
 
+        // Snapshot of the built-in demo library, restored when Drive is disconnected
+        const DEMO_TRACKS = tracks;
+        const DEMO_WEEKLY_CARDS = weeklyMixCards;
+        const DEMO_PERSONALIZED_CARDS = personalizedCards;
+        const DEMO_AI_PLAYLISTS = aiGeneratedPlaylists;
+
         /**
          * ====================================================================
          * 2. WEB AUDIO API + GOOGLE DRIVE / REAL AUDIO STREAMING ENGINE
@@ -905,19 +918,25 @@
                 this.mediaSourceConnected = false;
                 this.activeBlobUrl = null;
                 this.onTrackEndedCallback = null;
+                this.stream = null;
+                this.pendingSeekTime = null;
+                this.switching = false;
 
                 this.htmlAudio.addEventListener("ended", () => {
+                    if (this.switching) return;
                     if (typeof this.onTrackEndedCallback === "function") {
                         this.onTrackEndedCallback();
                     }
                 });
 
-                this.htmlAudio.addEventListener("loadedmetadata", () => {
+                const updateDuration = () => {
                     if (this.htmlAudio.duration && isFinite(this.htmlAudio.duration)) {
                         this.currentTrack.duration = Math.floor(this.htmlAudio.duration);
                         document.getElementById("npDurationTime").textContent = formatTime(this.currentTrack.duration);
                     }
-                });
+                };
+                this.htmlAudio.addEventListener("loadedmetadata", updateDuration);
+                this.htmlAudio.addEventListener("durationchange", updateDuration);
             }
 
             init() {
@@ -951,35 +970,41 @@
                 this.currentTrack = track;
                 this.step = 0;
                 this.stopLoop();
+                this.switching = true;
                 this.htmlAudio.pause();
+                this.stopDriveStream();
 
                 if (this.activeBlobUrl) {
                     URL.revokeObjectURL(this.activeBlobUrl);
                     this.activeBlobUrl = null;
                 }
 
-                if (track.source === "gdrive") {
-                    try {
-                        showToast(`Buffering from Drive: ${track.title}...`);
-                        const res = await fetch(`https://www.googleapis.com/drive/v3/files/${track.driveFileId}?alt=media`, {
-                            headers: { Authorization: `Bearer ${state.driveAccessToken}` }
-                        });
-                        if (!res.ok) throw new Error("Drive stream fetch failed");
-                        const blob = await res.blob();
-                        this.activeBlobUrl = URL.createObjectURL(blob);
-                        this.htmlAudio.src = this.activeBlobUrl;
-                        if (this.isPlaying) await this.htmlAudio.play();
-                    } catch (err) {
-                        showToast("Drive token expired or file restricted. Skipping...");
-                        if (typeof this.onTrackEndedCallback === "function") {
-                            setTimeout(() => this.onTrackEndedCallback(), 1000);
+                try {
+                    if (track.source === "gdrive") {
+                        try {
+                            showToast(`Buffering from Drive: ${track.title}...`);
+                            const token = await ensureDriveToken();
+                            const streamed = await this.startDriveStream(track, token);
+                            if (!streamed.streamed) {
+                                await this.loadDriveBlob(track);
+                            }
+                            state.consecutiveTrackFailures = 0;
+                            if (this.isPlaying) await this.htmlAudio.play();
+                        } catch (err) {
+                            showToast(`Drive playback failed: ${err.message}. Skipping...`);
+                            if (typeof this.onTrackEndedCallback === "function") {
+                                setTimeout(() => this.onTrackEndedCallback(), 1000);
+                            }
                         }
+                    } else if (track.source === "local") {
+                        this.htmlAudio.src = track.objectUrl;
+                        state.consecutiveTrackFailures = 0;
+                        if (this.isPlaying) await this.htmlAudio.play();
+                    } else {
+                        if (this.isPlaying) this.startLoop();
                     }
-                } else if (track.source === "local") {
-                    this.htmlAudio.src = track.objectUrl;
-                    if (this.isPlaying) await this.htmlAudio.play();
-                } else {
-                    if (this.isPlaying) this.startLoop();
+                } finally {
+                    this.switching = false;
                 }
             }
 
@@ -1007,10 +1032,185 @@
             }
 
             seek(seconds) {
-                if (this.currentTrack.source === "gdrive" || this.currentTrack.source === "local") {
+                const track = this.currentTrack;
+                if (track.source === "gdrive") {
+                    const stream = this.stream;
+                    if (stream && !stream.done && stream.sourceBuffer) {
+                        if (!timeInBuffered(stream.sourceBuffer.buffered, seconds)) {
+                            this.pendingSeekTime = seconds;
+                            this.fallbackGdriveToBlob();
+                            return;
+                        }
+                    }
                     if (isFinite(this.htmlAudio.duration)) {
                         this.htmlAudio.currentTime = seconds;
                     }
+                } else if (track.source === "local") {
+                    if (isFinite(this.htmlAudio.duration)) {
+                        this.htmlAudio.currentTime = seconds;
+                    }
+                } else {
+                    state.currentTime = seconds;
+                }
+            }
+
+            /**
+             * Progressive Drive playback via MediaSource.
+             * Resolves as soon as the HTTP stream is confirmed working, so playback
+             * can start before the whole file has been downloaded.
+             * Resolves {streamed:false} when the caller should use the blob path.
+             */
+            startDriveStream(track, token) {
+                const mime = normalizeDriveMime(track.driveMime);
+                if (!mime || typeof MediaSource === "undefined" ||
+                    typeof MediaSource.isTypeSupported !== "function" ||
+                    !MediaSource.isTypeSupported(mime)) {
+                    return Promise.resolve({ streamed: false });
+                }
+                this.stopDriveStream();
+
+                const mediaSource = new MediaSource();
+                const objectUrl = URL.createObjectURL(mediaSource);
+                const stream = {
+                    mediaSource, objectUrl, sourceBuffer: null,
+                    abort: null, done: false, failed: false, track
+                };
+                this.stream = stream;
+                this.htmlAudio.src = objectUrl;
+
+                return new Promise((resolve) => {
+                    let settled = false;
+                    const failSetup = (err) => {
+                        if (settled) return;
+                        settled = true;
+                        if (this.stream === stream) this.stopDriveStream();
+                        resolve({ streamed: false, error: err });
+                    };
+
+                    mediaSource.addEventListener("sourceopen", async () => {
+                        try {
+                            const sb = mediaSource.addSourceBuffer(mime);
+                            sb.mode = "segments";
+                            stream.sourceBuffer = sb;
+                            stream.abort = new AbortController();
+                            const res = await fetch(driveMediaUrl(track.driveFileId), {
+                                headers: { Authorization: `Bearer ${token}` },
+                                signal: stream.abort.signal
+                            });
+                            if (!res.ok) throw new Error(`Drive returned HTTP ${res.status}`);
+                            if (!res.body || typeof res.body.getReader !== "function") {
+                                throw new Error("ReadableStream not supported");
+                            }
+                            if (!settled) {
+                                settled = true;
+                                resolve({ streamed: true });
+                            }
+                            this.pumpDriveStream(stream, sb, res.body.getReader());
+                        } catch (err) {
+                            failSetup(err);
+                        }
+                    }, { once: true });
+
+                    setTimeout(() => failSetup(new Error("MediaSource setup timed out")), 10000);
+                });
+            }
+
+            async pumpDriveStream(stream, sb, reader) {
+                try {
+                    for (;;) {
+                        const chunk = await reader.read();
+                        if (chunk.done) break;
+                        if (stream.failed || this.stream !== stream) return;
+                        await appendSourceBuffer(sb, chunk.value);
+                    }
+                    if (stream.failed || this.stream !== stream) return;
+                    if (stream.mediaSource.readyState === "open") {
+                        try { stream.mediaSource.endOfStream(); } catch (e) { /* already ended */ }
+                    }
+                    stream.done = true;
+                } catch (err) {
+                    this.handleDriveStreamFailure(stream, err);
+                }
+            }
+
+            handleDriveStreamFailure(stream, err) {
+                if (stream.failed || this.stream !== stream) return;
+                if (err && err.name === "AbortError") return;
+                const resumeAt = this.htmlAudio.currentTime;
+                const wasPlaying = this.isPlaying;
+                this.stopDriveStream();
+                showToast("Stream interrupted — downloading the full track...");
+                this.loadDriveBlob(stream.track)
+                    .then(() => {
+                        if (isFinite(resumeAt) && resumeAt > 0) {
+                            try { this.htmlAudio.currentTime = resumeAt; } catch (e) { /* ignore */ }
+                        }
+                        if (wasPlaying) return this.htmlAudio.play();
+                    })
+                    .catch((blobErr) => {
+                        showToast(`Drive playback failed: ${blobErr.message}`);
+                        if (typeof this.onTrackEndedCallback === "function") {
+                            setTimeout(() => this.onTrackEndedCallback(), 1000);
+                        }
+                    });
+            }
+
+            stopDriveStream() {
+                const stream = this.stream;
+                if (!stream) return;
+                this.stream = null;
+                stream.failed = true;
+                try { if (stream.abort) stream.abort.abort(); } catch (e) { /* already aborted */ }
+                try {
+                    if (stream.sourceBuffer && stream.sourceBuffer.updating) stream.sourceBuffer.abort();
+                } catch (e) { /* ignore */ }
+                try {
+                    if (stream.mediaSource.readyState === "open") stream.mediaSource.endOfStream();
+                } catch (e) { /* ignore */ }
+                try { if (stream.objectUrl) URL.revokeObjectURL(stream.objectUrl); } catch (e) { /* ignore */ }
+                stream.objectUrl = null;
+            }
+
+            async loadDriveBlob(track) {
+                const mediaUrl = driveMediaUrl(track.driveFileId);
+                let res = await fetch(mediaUrl, {
+                    headers: { Authorization: `Bearer ${await ensureDriveToken()}` }
+                });
+                if (res.status === 401) {
+                    state.driveAccessToken = null;
+                    state.driveTokenExpiresAt = 0;
+                    res = await fetch(mediaUrl, {
+                        headers: { Authorization: `Bearer ${await ensureDriveToken()}` }
+                    });
+                }
+                if (!res.ok) throw new Error(`Drive returned HTTP ${res.status}`);
+                const blob = await res.blob();
+                this.stopDriveStream();
+                if (this.activeBlobUrl) URL.revokeObjectURL(this.activeBlobUrl);
+                this.activeBlobUrl = URL.createObjectURL(blob);
+                this.htmlAudio.src = this.activeBlobUrl;
+                return this.activeBlobUrl;
+            }
+
+            async fallbackGdriveToBlob() {
+                const track = this.currentTrack;
+                const seekTo = this.pendingSeekTime;
+                this.pendingSeekTime = null;
+                try {
+                    showToast("Preparing full track for seeking...");
+                    await this.loadDriveBlob(track);
+                    if (isFinite(seekTo)) {
+                        const applySeek = () => {
+                            try { this.htmlAudio.currentTime = seekTo; } catch (e) { /* ignore */ }
+                            state.currentTime = seekTo;
+                            document.getElementById("npCurrentTime").textContent = formatTime(seekTo);
+                        };
+                        if (this.htmlAudio.readyState >= 1) applySeek();
+                        else this.htmlAudio.addEventListener("loadedmetadata", applySeek, { once: true });
+                    }
+                    if (this.isPlaying) await this.htmlAudio.play();
+                } catch (err) {
+                    showToast(`Seek failed: ${err.message}`);
                 }
             }
 
@@ -1125,11 +1325,24 @@
             discRotation: 0,
             progressInterval: null,
             driveAccessToken: null,
+            driveTokenExpiresAt: 0,
+            consecutiveTrackFailures: 0,
             driveConnected: false
         };
 
         // Sequential Auto-Play Handler when a Google Drive or Local track ends
         audioEngine.onTrackEndedCallback = () => {
+            if (!tracks.length) {
+                pausePlayback();
+                return;
+            }
+            state.consecutiveTrackFailures = (state.consecutiveTrackFailures || 0) + 1;
+            if (state.consecutiveTrackFailures >= tracks.length) {
+                state.consecutiveTrackFailures = 0;
+                pausePlayback();
+                showToast("Playback stopped — no Drive track could be played. Re-connect your account.");
+                return;
+            }
             const nextIdx = (state.currentTrackIdx + 1) % tracks.length;
             showToast(`Auto-playing next: ${tracks[nextIdx].title}`);
             selectTrack(nextIdx, true);
@@ -1153,6 +1366,159 @@
             const m = Math.floor(sec / 60);
             const s = Math.floor(sec % 60);
             return `${m < 10 ? "0" : ""}${m}:${s < 10 ? "0" : ""}${s}`;
+        }
+
+        // --- Google Drive OAuth2 token helpers (top-level scope: used by NeuralAudioEngine) ---
+        function storageGet(key) {
+            try { return window.localStorage.getItem(key); } catch (e) { return null; }
+        }
+
+        function storageSet(key, value) {
+            try { window.localStorage.setItem(key, value); } catch (e) { /* storage blocked by browser */ }
+        }
+
+        function getDriveClientId() {
+            return document.getElementById("googleClientIdInput").value.trim()
+                || storageGet("aether_gdrive_client_id") || "";
+        }
+
+        function requestDriveToken(forceConsent = false) {
+            return new Promise((resolve, reject) => {
+                const clientId = getDriveClientId();
+                if (!clientId) {
+                    reject(new Error("no OAuth Client ID entered"));
+                    return;
+                }
+                if (!window.google || !google.accounts || !google.accounts.oauth2) {
+                    reject(new Error("Google Identity SDK still loading, try again in 1s"));
+                    return;
+                }
+                const tokenClient = google.accounts.oauth2.initTokenClient({
+                    client_id: clientId,
+                    scope: "https://www.googleapis.com/auth/drive.readonly",
+                    callback: (tokenResponse) => {
+                        if (tokenResponse && tokenResponse.access_token) {
+                            state.driveAccessToken = tokenResponse.access_token;
+                            state.driveTokenExpiresAt = Date.now()
+                                + (Number(tokenResponse.expires_in) || 3600) * 1000 - 60000;
+                            resolve(tokenResponse.access_token);
+                        } else {
+                            reject(new Error((tokenResponse && tokenResponse.error) || "token request failed"));
+                        }
+                    },
+                    error_callback: (err) => {
+                        reject(new Error((err && err.message) || "sign-in popup was closed or blocked"));
+                    }
+                });
+                tokenClient.requestAccessToken({ prompt: forceConsent ? "consent" : "" });
+            });
+        }
+
+        async function ensureDriveToken() {
+            if (state.driveAccessToken && Date.now() < state.driveTokenExpiresAt) {
+                return state.driveAccessToken;
+            }
+            showToast("Drive session expired — requesting a new access token...");
+            return await requestDriveToken(false);
+        }
+
+        // --- Google Drive media streaming helpers ---
+        function driveMediaUrl(fileId) {
+            return `https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`;
+        }
+
+        function normalizeDriveMime(mime) {
+            const m = String(mime || "").toLowerCase();
+            if (m.includes("mpeg") || m.includes("mp3")) return "audio/mpeg";
+            if (m.includes("wav")) return "audio/wav";
+            if (m.includes("ogg") || m.includes("opus")) return "audio/ogg";
+            if (m.includes("flac")) return "audio/flac";
+            if (m.includes("webm")) return "audio/webm";
+            if (m.includes("mp4") || m.includes("m4a") || m.includes("aac")) return "audio/mp4";
+            return "";
+        }
+
+        function appendSourceBuffer(sb, chunk) {
+            return new Promise((resolve, reject) => {
+                const cleanup = () => {
+                    sb.removeEventListener("updateend", onUpdate);
+                    sb.removeEventListener("error", onError);
+                };
+                const onUpdate = () => { cleanup(); resolve(); };
+                const onError = () => { cleanup(); reject(new Error("SourceBuffer error")); };
+                const run = () => {
+                    sb.addEventListener("updateend", onUpdate);
+                    sb.addEventListener("error", onError);
+                    try {
+                        sb.appendBuffer(chunk);
+                    } catch (e) {
+                        cleanup();
+                        reject(e);
+                    }
+                };
+                if (sb.updating) {
+                    const onUpd = () => { sb.removeEventListener("updateend", onUpd); run(); };
+                    sb.addEventListener("updateend", onUpd);
+                } else {
+                    run();
+                }
+            });
+        }
+
+        function timeInBuffered(buffered, t) {
+            try {
+                for (let i = 0; i < buffered.length; i++) {
+                    if (t >= buffered.start(i) - 0.3 && t <= buffered.end(i) + 0.3) return true;
+                }
+            } catch (e) { /* detached buffer */ }
+            return false;
+        }
+
+        function effectiveDuration() {
+            const track = tracks[state.currentTrackIdx];
+            if (!track) return 0;
+            if ((track.source === "gdrive" || track.source === "local") &&
+                isFinite(audioEngine.htmlAudio.duration) && audioEngine.htmlAudio.duration > 0) {
+                return audioEngine.htmlAudio.duration;
+            }
+            return track.duration;
+        }
+
+        // Revoke the OAuth grant and restore the built-in demo library
+        function disconnectDrive() {
+            const token = state.driveAccessToken;
+            pausePlayback();
+            audioEngine.pendingSeekTime = null;
+            audioEngine.stopDriveStream();
+
+            state.driveAccessToken = null;
+            state.driveTokenExpiresAt = 0;
+            state.driveConnected = false;
+            state.consecutiveTrackFailures = 0;
+
+            if (token && window.google && google.accounts && google.accounts.oauth2 &&
+                typeof google.accounts.oauth2.revoke === "function") {
+                try { google.accounts.oauth2.revoke(token, () => {}); } catch (e) { /* ignore */ }
+            }
+
+            tracks = DEMO_TRACKS;
+            weeklyMixCards = DEMO_WEEKLY_CARDS;
+            personalizedCards = DEMO_PERSONALIZED_CARDS;
+            aiGeneratedPlaylists = DEMO_AI_PLAYLISTS;
+
+            const status = document.getElementById("driveHeaderStatus");
+            if (status) status.textContent = "Connect Drive";
+            const title = document.getElementById("s3QueueTitle");
+            if (title) title.textContent = "AI-Generated Playlists";
+            const badge = document.getElementById("s3DriveBadge");
+            if (badge) badge.classList.add("hidden");
+            const btn = document.getElementById("btnDisconnectDrive");
+            if (btn) btn.classList.add("hidden");
+
+            renderDiscoverCards();
+            renderAIPlaylists();
+            selectTrack(0, false);
+            showToast("Google Drive disconnected and access revoked");
         }
 
         // View Mode Switching ("Full UI Design Board" vs "Single App Mode")
@@ -1202,7 +1568,11 @@
         }
 
         // Load Track into Screen 2
-        function selectTrack(idx, autoPlay = true) {
+        async function selectTrack(idx, autoPlay = true) {
+            if (!tracks.length || !tracks[idx]) {
+                showToast("No track available at that position");
+                return;
+            }
             state.currentTrackIdx = idx;
             const track = tracks[idx];
             state.currentTime = idx === 0 && !autoPlay ? 102 : 0;
@@ -1225,7 +1595,11 @@
                 favIcon.classList.add("text-slate-400");
             }
 
-            audioEngine.setTrack(track);
+            try {
+                await audioEngine.setTrack(track);
+            } catch (err) {
+                showToast(`Could not load track: ${err.message}`);
+            }
             updateWaveformScrubber();
 
             if (autoPlay) {
@@ -1238,17 +1612,20 @@
 
         function startPlayback() {
             state.isPlaying = true;
-            audioEngine.start();
+            audioEngine.start().catch((err) => {
+                showToast(`Playback failed: ${err.message}`);
+            });
             syncPlaybackUI();
             clearInterval(state.progressInterval);
             state.progressInterval = setInterval(() => {
                 if (!state.isPlaying) return;
                 const track = tracks[state.currentTrackIdx];
+                if (!track) return;
 
                 if (track.source === "gdrive" || track.source === "local") {
                     state.currentTime = audioEngine.htmlAudio.currentTime || 0;
                 } else {
-                    state.currentTime += 0.5;
+                    state.currentTime += 0.4;
                     if (state.currentTime >= track.duration) {
                         state.currentTime = 0;
                         selectTrack((state.currentTrackIdx + 1) % tracks.length, true);
@@ -1259,10 +1636,6 @@
                 document.getElementById("npCurrentTime").textContent = formatTime(state.currentTime);
                 updateWaveformScrubber();
             }, 400);
-        }
-                document.getElementById("npCurrentTime").textContent = formatTime(state.currentTime);
-                updateWaveformScrubber();
-            }, 500);
         }
 
         function pausePlayback() {
@@ -1379,7 +1752,9 @@
                 const rect = scrubber.getBoundingClientRect();
                 const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
                 const track = tracks[state.currentTrackIdx];
-                state.currentTime = ratio * track.duration;
+                if (!track) return;
+                const dur = effectiveDuration();
+                state.currentTime = dur > 0 ? ratio * dur : 0;
                 audioEngine.seek(state.currentTime);
                 document.getElementById("npCurrentTime").textContent = formatTime(state.currentTime);
                 updateWaveformScrubber();
@@ -1390,7 +1765,9 @@
 
         function updateWaveformScrubber() {
             const track = tracks[state.currentTrackIdx];
-            const progressRatio = state.currentTime / track.duration;
+            if (!track) return;
+            const dur = effectiveDuration();
+            const progressRatio = dur > 0 ? state.currentTime / dur : 0;
             const activeCutoff = Math.floor(progressRatio * barHeights.length);
             const bars = document.querySelectorAll(".wf-bar");
 
@@ -1762,7 +2139,7 @@
              * ================================================================
              */
             const driveModal = document.getElementById("driveModal");
-            const savedClientId = localStorage.getItem("aether_gdrive_client_id");
+            const savedClientId = storageGet("aether_gdrive_client_id");
             if (savedClientId) {
                 document.getElementById("googleClientIdInput").value = savedClientId;
             }
@@ -1777,45 +2154,53 @@
                 driveModal.classList.remove("flex");
             });
 
+            document.getElementById("btnDisconnectDrive").addEventListener("click", () => {
+                disconnectDrive();
+                driveModal.classList.add("hidden");
+                driveModal.classList.remove("flex");
+            });
+
             // Google Identity Services Token Client Flow
-            document.getElementById("btnGoogleOAuthSignIn").addEventListener("click", () => {
+            document.getElementById("btnGoogleOAuthSignIn").addEventListener("click", async () => {
                 const clientId = document.getElementById("googleClientIdInput").value.trim();
                 if (!clientId) {
                     showToast("Please enter a valid Google OAuth Client ID");
                     return;
                 }
-                localStorage.setItem("aether_gdrive_client_id", clientId);
-
-                if (!window.google || !google.accounts || !google.accounts.oauth2) {
-                    showToast("Google Identity SDK still loading, try again in 1s");
-                    return;
+                storageSet("aether_gdrive_client_id", clientId);
+                try {
+                    const token = await requestDriveToken(true);
+                    await fetchGoogleDriveSongs(token);
+                } catch (err) {
+                    showToast(`Google Sign-in failed: ${err.message}`);
                 }
-
-                const tokenClient = google.accounts.oauth2.initTokenClient({
-                    client_id: clientId,
-                    scope: "https://www.googleapis.com/auth/drive.readonly",
-                    callback: async (tokenResponse) => {
-                        if (tokenResponse && tokenResponse.access_token) {
-                            state.driveAccessToken = tokenResponse.access_token;
-                            await fetchGoogleDriveSongs(tokenResponse.access_token);
-                        }
-                    }
-                });
-                tokenClient.requestAccessToken({ prompt: "consent" });
             });
 
             async function fetchGoogleDriveSongs(accessToken) {
                 try {
                     showToast("Scanning Google Drive for audio tracks...");
-                    const query = encodeURIComponent("mimeType contains 'audio/' and trashed = false");
+                    const query = encodeURIComponent(
+                        "trashed = false and (mimeType contains 'audio/' or mimeType = 'application/ogg'" +
+                        " or name contains '.mp3' or name contains '.m4a' or name contains '.wav'" +
+                        " or name contains '.flac' or name contains '.ogg' or name contains '.aac')"
+                    );
                     const fields = encodeURIComponent("files(id, name, mimeType, size)");
-                    const url = `https://www.googleapis.com/drive/v3/files?q=${query}&fields=${fields}&pageSize=50&orderBy=name`;
+                    const url = `https://www.googleapis.com/drive/v3/files?q=${query}&fields=${fields}&pageSize=100&orderBy=name`;
 
                     const response = await fetch(url, {
                         headers: { Authorization: `Bearer ${accessToken}` }
                     });
 
-                    if (!response.ok) throw new Error("Google Drive API request failed");
+                    if (!response.ok) {
+                        let detail = `HTTP ${response.status}`;
+                        try {
+                            const errBody = await response.json();
+                            if (errBody && errBody.error && errBody.error.message) {
+                                detail += ` — ${errBody.error.message}`;
+                            }
+                        } catch (parseErr) { /* non-JSON error body */ }
+                        throw new Error(detail);
+                    }
                     const data = await response.json();
                     const files = data.files || [];
 
@@ -1835,6 +2220,8 @@
                             liked: false,
                             source: "gdrive",
                             driveFileId: file.id,
+                            driveMime: file.mimeType || "",
+                            driveSize: Number(file.size) || 0,
                             lyric1: `"Streaming directly from Google Drive (${i + 1}/${files.length})..."`,
                             lyric2: "Sequential Auto-Play Queue Active",
                             aiInsight: `"${file.name}" is streaming directly from your Google Drive with seamless sequential auto-play to the next track.`
@@ -1842,7 +2229,7 @@
                         "Google Drive Connected"
                     );
                 } catch (err) {
-                    showToast("Error connecting to Google Drive API");
+                    showToast(`Drive API error: ${err.message}`);
                 }
             }
 
@@ -1874,13 +2261,41 @@
             });
 
             function loadExternalQueueIntoPlayer(newTracks, badgeLabel) {
+                if (!newTracks.length) {
+                    showToast("No audio tracks found to load");
+                    return;
+                }
                 tracks = newTracks;
                 state.driveConnected = true;
+                state.consecutiveTrackFailures = 0;
 
                 // Update Header & Screen 3 Queue UI
                 document.getElementById("driveHeaderStatus").textContent = badgeLabel;
                 document.getElementById("s3QueueTitle").textContent = "Google Drive Queue";
                 document.getElementById("s3DriveBadge").classList.remove("hidden");
+                document.getElementById("btnDisconnectDrive").classList.remove("hidden");
+
+                // Rebuild Discover cards so they can never point at removed demo tracks
+                const queueCovers = [
+                    "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=400&q=80",
+                    "https://images.unsplash.com/photo-1550684848-fac1c5b4e853?auto=format&fit=crop&w=400&q=80",
+                    "https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=400&q=80",
+                    "https://images.unsplash.com/photo-1507608616759-54f48f0af0ee?auto=format&fit=crop&w=400&q=80"
+                ];
+                weeklyMixCards = tracks.slice(0, 2).map((t, i) => ({
+                    title: t.title,
+                    subtitle: "Google Drive • Auto-Next",
+                    trackIndex: i,
+                    cover: queueCovers[i % queueCovers.length],
+                    glow: "from-violet-600/40 to-cyan-500/40"
+                }));
+                personalizedCards = tracks.slice(2, 4).map((t, i) => ({
+                    title: t.title,
+                    subtitle: "Google Drive • Auto-Next",
+                    trackIndex: i + 2,
+                    cover: queueCovers[(i + 2) % queueCovers.length]
+                }));
+                renderDiscoverCards();
 
                 aiGeneratedPlaylists = tracks.map((t, idx) => ({
                     title: `${idx + 1}. ${t.title}`,
