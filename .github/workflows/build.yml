@@ -72,7 +72,19 @@ jobs:
           keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android 2>/dev/null | grep -E "SHA1|SHA-1" || true
 
       - name: Build debug APK
-        run: gradle assembleDebug --stacktrace --no-daemon
+        shell: bash
+        run: |
+          set -o pipefail
+          gradle assembleDebug --stacktrace --no-daemon 2>&1 | tee build.log
+
+      - name: Publish build log on failure
+        if: failure() && hashFiles('build.log') != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: buildlog-${{ github.run_number }}
+          name: Build log ${{ github.run_number }}
+          files: build.log
+          generate_release_notes: false
 
       - name: Upload APK (artifact)
         uses: actions/upload-artifact@v4
