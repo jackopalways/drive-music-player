@@ -10,8 +10,9 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import com.vbboard.player.data.DriveLink
 
 /**
- * ExoPlayer wrapper that streams public Google Drive links directly.
- * No authentication token is required.
+ * ExoPlayer wrapper that can stream
+ *  - public Google Drive links (no auth), and
+ *  - private Drive files when a bearer token is supplied.
  */
 @OptIn(UnstableApi::class)
 class PlayerManager(context: Context) {
@@ -26,9 +27,16 @@ class PlayerManager(context: Context) {
         .setMediaSourceFactory(DefaultMediaSourceFactory(httpFactory))
         .build()
 
-    fun play(trackId: String) {
-        val item = MediaItem.fromUri(DriveLink.streamUrl(trackId))
-        player.setMediaItem(item)
+    /**
+     * @param token null -> public share-link streaming (no auth header)
+     *              non-null -> private Drive file streamed with Bearer token
+     */
+    fun play(trackId: String, token: String? = null) {
+        httpFactory.setDefaultRequestProperties(
+            if (token != null) mapOf("Authorization" to "Bearer $token") else emptyMap()
+        )
+        val url = if (token != null) DriveLink.authStreamUrl(trackId) else DriveLink.streamUrl(trackId)
+        player.setMediaItem(MediaItem.fromUri(url))
         player.prepare()
         player.play()
     }

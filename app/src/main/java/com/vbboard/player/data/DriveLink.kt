@@ -28,4 +28,8 @@ object DriveLink {
 
     fun streamUrl(id: String): String =
         "https://drive.usercontent.google.com/download?id=$id&export=download&confirm=t"
+
+    /** Streams a private Drive file using the OAuth bearer token. */
+    fun authStreamUrl(id: String): String =
+        "https://www.googleapis.com/drive/v3/files/$id?alt=media"
 }

@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Pause
@@ -370,6 +371,41 @@ fun AddLinkCard(
                 Spacer(Modifier.width(8.dp))
                 Text(if (loading) "Adding…" else "Add to VibeBoard")
             }
+        }
+    }
+}
+
+@Composable
+fun SignInOption(signedIn: Boolean, onSignIn: () -> Unit) {
+    if (signedIn) {
+        Surface(
+            color = Purple.copy(alpha = 0.12f),
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Filled.Check, null, tint = Purple, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    "Signed in to Google — Drive music is listed.",
+                    color = TextPrimary,
+                    fontSize = 13.sp
+                )
+            }
+        }
+    } else {
+        Button(
+            onClick = onSignIn,
+            colors = ButtonDefaults.buttonColors(containerColor = Surface2),
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(Icons.Filled.Add, null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Sign in with Google to list Drive music", fontSize = 13.sp)
         }
     }
 }

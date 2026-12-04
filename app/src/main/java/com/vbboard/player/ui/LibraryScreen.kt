@@ -36,6 +36,7 @@ import com.vbboard.player.ui.theme.TextSecondary
 @Composable
 fun LibraryScreen(
     state: UiState,
+    onSignIn: () -> Unit,
     onBack: () -> Unit,
     onPlay: (DriveTrack) -> Unit,
     onRemove: (DriveTrack) -> Unit,
@@ -86,6 +87,9 @@ fun LibraryScreen(
                 Spacer(Modifier.height(8.dp))
                 Text(state.error, color = Purple, fontSize = 12.sp)
             }
+
+            Spacer(Modifier.height(10.dp))
+            SignInOption(signedIn = state.signedIn, onSignIn = onSignIn)
 
             Spacer(Modifier.height(12.dp))
 

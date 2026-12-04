@@ -79,7 +79,8 @@ class LinkRepository(private val context: Context) {
                         id = o.getString("id"),
                         name = o.optString("name", "Drive audio"),
                         mimeType = o.optString("mimeType", ""),
-                        size = o.optLong("size", 0L)
+                        size = o.optLong("size", 0L),
+                        needsAuth = o.optBoolean("needsAuth", false)
                     )
                 )
             }

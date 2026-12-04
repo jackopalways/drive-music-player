@@ -58,6 +58,7 @@ private val samples = listOf(
 @Composable
 fun HomeScreen(
     state: UiState,
+    onSignIn: () -> Unit,
     onOpenLibrary: () -> Unit,
     onOpenNow: () -> Unit,
     onPlayTrack: (DriveTrack) -> Unit,
@@ -161,6 +162,9 @@ fun HomeScreen(
                 Spacer(Modifier.height(10.dp))
                 Text(state.notice, color = Purple, fontSize = 12.sp)
             }
+
+            Spacer(Modifier.height(12.dp))
+            SignInOption(signedIn = state.signedIn, onSignIn = onSignIn)
 
             Spacer(Modifier.height(26.dp))
 
