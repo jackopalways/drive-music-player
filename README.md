@@ -1,75 +1,62 @@
-# VibeBoard — AI Music Player for Google Drive
+# VibeBoard — AI Music Player (Google Drive link player)
 
-A dark, purple (`#8A2BE2`) Jetpack Compose music player that streams audio
-directly from your personal Google Drive. UI modelled on the `ui.png` design board.
+A dark, purple (`#8A2BE2`) Jetpack Compose music player. Paste a Google Drive
+share link and it plays immediately — **no OAuth, no API key, no Google Cloud setup**.
+UI modelled on the `ui.png` design board.
+
+## How it works
+Paste a link like:
+- `https://drive.google.com/file/d/<FILE_ID>/view?usp=sharing`
+- `https://drive.google.com/open?id=<FILE_ID>`
+- a public **folder** link: `https://drive.google.com/drive/folders/<FOLDER_ID>`
+- or just a raw file ID
+
+The app extracts the ID and streams via
+`https://drive.usercontent.google.com/download?id=<ID>&export=download`.
+
+> The item must be shared as **"Anyone with the link"**. Private files cannot
+> be read without login/API keys, so they will fail to play.
 
 ## Features (v1)
-- Mood / AI-styled home screen (Energetic · Focused · Melancholy)
-- Google Sign-In with `drive.readonly` scope
-- Lists audio files from your Drive (`mp3`, `m4a`, `aac`, `wav`, `flac`, `ogg`)
-- Streams private Drive files with ExoPlayer (Media3) using the bearer token
-- Now Playing screen with seek bar, controls, AI lyric panel
-- Built automatically as an APK by GitHub Actions
+- Paste-a-link add flow on Home and Library (single file, multiple links, or a public folder)
+- Streaming playback with ExoPlayer (Media3), HTTP range seeking supported
+- Now Playing screen with seek bar + controls + AI lyric panel
+- Saved links persist locally between launches (SharedPreferences)
+- Automatic APK build + public direct download link via GitHub Actions
 
-## One-time setup
-
-### 1. Create a GitHub repo and push this project
+## Build the APK (GitHub Actions)
 ```bash
 cd drive-music-player
-git init
-git add .
-git commit -m "Initial VibeBoard app"
+git init && git add . && git commit -m "Initial VibeBoard app"
 git branch -M main
-git remote add origin https://github.com/<your-username>/<repo>.git
+git remote add origin git@github.com:<you>/<repo>.git
 git push -u origin main
 ```
+Then in the repo: **Actions → Build APK**. When it finishes, a **Release** is
+created and the run summary shows the direct link:
+```
+https://github.com/<you>/<repo>/releases/download/build-<run>/app-debug.apk
+```
+Keep the repo **Public** if you want the link to open without a GitHub login.
 
-### 2. Let Actions build your APK
-Open the repo → **Actions** → **Build APK** → wait for the green run.
-Download the `VibeBoard-debug-apk` artifact. It contains `app-debug.apk`.
-
-> The debug keystore is cached between runs, so the app signature (SHA-1)
-> stays stable. This is important for Google Sign-In.
-
-### 3. Register the app SHA-1 in Google Cloud
-Every Actions run prints the SHA-1 in the run **Summary**. Copy it.
-
-Then, in <https://console.cloud.google.com>:
-1. Create a project (or pick one).
-2. **APIs & Services → Library →** enable **Google Drive API**.
-3. **OAuth consent screen**:
-   - User type: **External** (or Internal if Google Workspace)
-   - Add scope: `https://www.googleapis.com/auth/drive.readonly`
-   - While in "Testing", add your own Google account under **Test users**.
-4. **APIs & Services → Credentials → Create credentials → OAuth client ID**:
-   - Application type: **Android**
-   - Package name: `com.vbboard.player`
-   - SHA-1: the fingerprint printed by the Actions run
-5. (No client-ID string is required in the app for Android sign-in.)
-
-### 4. Install and use
-- Copy the APK to your phone and install it (allow "Install unknown apps").
-- Open the app → tap **Connect Drive** → sign in with the Google account that
-  has the audio files → your tracks appear under **Personalized for You**.
-
-## Google Drive notes
-- The Drive query finds files whose MIME type contains `audio` **or** whose name
-  ends in a supported extension.
-- Audio is streamed (not downloaded), so playback needs internet.
-- If sign-in fails with `ApiException: 10 / DEVELOPER_ERROR`, the package name or
-  SHA-1 does not exactly match the Android OAuth client you registered.
-- If you see `access_denied`, add your account to **Test users** on the consent
-  screen (or publish the app).
+## Limitations
+- Only publicly shared ("Anyone with the link") Drive items can be streamed.
+- Folder support uses the public `embeddedfolderview` page (best effort). If it
+  ever breaks, paste individual file links instead.
+- Very large files may hit Google's virus-scan interstitial; audio files are
+  usually fine.
+- Background playback / media notification not implemented yet (foreground only).
 
 ## Project structure
 ```
 app/src/main/java/com/vbboard/player/
-  MainActivity.kt          # Compose entry point
-  MainViewModel.kt         # state + polling of player position
-  data/DriveRepository.kt  # Google Drive REST calls + token
+  MainActivity.kt
+  MainViewModel.kt
+  data/DriveLink.kt        # link -> file id -> stream url
+  data/LinkRepository.kt   # resolve links/folders + persist
   data/DriveTrack.kt
-  player/PlayerManager.kt  # ExoPlayer + auth header injection
-  ui/VibeApp.kt            # navigation + Google Sign-In
+  player/PlayerManager.kt  # ExoPlayer, direct streaming
+  ui/VibeApp.kt            # navigation
   ui/HomeScreen.kt
   ui/LibraryScreen.kt
   ui/NowPlayingScreen.kt
@@ -77,14 +64,7 @@ app/src/main/java/com/vbboard/player/
   ui/theme/Theme.kt
 ```
 
-## Not done yet (good next steps)
-- Background playback + media notification (MediaSessionService)
-- "Next / Previous" buttons wired to the queue
-- Real Inter font, real album art thumbnails from Drive
-- Real AI mood/playlist logic (currently UI-only placeholders)
-- Release build with your own signed keystore (recommended before sharing)
-
-## Local build (optional, needs Android Studio or Android SDK)
+## Local build (optional)
 ```bash
 gradle assembleDebug
 # APK: app/build/outputs/apk/debug/app-debug.apk

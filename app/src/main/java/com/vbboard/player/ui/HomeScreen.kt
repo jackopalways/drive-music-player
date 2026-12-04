@@ -20,13 +20,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -57,12 +58,14 @@ private val samples = listOf(
 @Composable
 fun HomeScreen(
     state: UiState,
-    onSignIn: () -> Unit,
     onOpenLibrary: () -> Unit,
     onOpenNow: () -> Unit,
     onPlayTrack: (DriveTrack) -> Unit,
-    onToggle: () -> Unit
+    onToggle: () -> Unit,
+    onAddLink: (String) -> Unit
 ) {
+    var link by remember { mutableStateOf("") }
+
     GradientBackground {
         Column(
             modifier = Modifier
@@ -81,7 +84,25 @@ fun HomeScreen(
                     Text("VB BOARD", color = Purple, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
                     Text("AI Music", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
                 }
-                DriveChip(signedIn = state.signedIn, onClick = onSignIn)
+                Surface(
+                    color = Purple.copy(alpha = 0.16f),
+                    shape = RoundedCornerShape(50),
+                    modifier = Modifier.clickable { onOpenLibrary() }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Filled.Cloud, null, tint = Purple, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            if (state.tracks.isEmpty()) "No tracks" else "${state.tracks.size} tracks",
+                            color = TextPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
             }
 
             Spacer(Modifier.height(24.dp))
@@ -120,13 +141,34 @@ fun HomeScreen(
                 }
             }
 
+            Spacer(Modifier.height(18.dp))
+
+            // Paste Drive link
+            AddLinkCard(
+                value = link,
+                onValueChange = { link = it },
+                onAdd = {
+                    onAddLink(link)
+                    link = ""
+                },
+                loading = state.loading
+            )
+
+            if (state.error != null) {
+                Spacer(Modifier.height(10.dp))
+                Text(state.error, color = AccentPink, fontSize = 12.sp)
+            } else if (state.notice != null) {
+                Spacer(Modifier.height(10.dp))
+                Text(state.notice, color = Purple, fontSize = 12.sp)
+            }
+
             Spacer(Modifier.height(26.dp))
 
             // Weekly mix
             SectionHeader(
                 title = "AI Weekly Mix",
-                action = if (state.signedIn) "Library >" else "Connect >",
-                onAction = { if (state.signedIn) onOpenLibrary() else onSignIn() }
+                action = "Library >",
+                onAction = { onOpenLibrary() }
             )
             Spacer(Modifier.height(12.dp))
 
@@ -139,7 +181,7 @@ fun HomeScreen(
                             title = s.title,
                             subtitle = s.subtitle,
                             accent = Purple,
-                            onClick = { if (state.signedIn) onOpenLibrary() else onSignIn() }
+                            onClick = { onOpenLibrary() }
                         )
                     }
                 }
@@ -150,13 +192,12 @@ fun HomeScreen(
             // Personalized
             SectionHeader(
                 title = "Personalized for You",
-                action = if (state.signedIn) "Library >" else null,
+                action = if (state.tracks.isNotEmpty()) "Library >" else null,
                 onAction = { onOpenLibrary() }
             )
             Spacer(Modifier.height(12.dp))
 
             when {
-                state.loading -> InfoCard("Connecting to Google Drive...")
                 state.tracks.isNotEmpty() -> {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         state.tracks.take(6).forEach { track ->
@@ -169,8 +210,7 @@ fun HomeScreen(
                         }
                     }
                 }
-                state.signedIn -> InfoCard(state.error ?: "No audio files found in your Drive.")
-                else -> ConnectCard(onSignIn = onSignIn)
+                else -> InfoCard("Paste a Google Drive link above to add your music. No API key needed.")
             }
 
             Spacer(Modifier.height(26.dp))
@@ -215,34 +255,6 @@ fun HomeScreen(
 }
 
 @Composable
-private fun DriveChip(signedIn: Boolean, onClick: () -> Unit) {
-    Surface(
-        color = if (signedIn) Purple.copy(alpha = 0.18f) else Surface2,
-        shape = RoundedCornerShape(50),
-        modifier = Modifier.clickable { onClick() }
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                Icons.Filled.Cloud,
-                null,
-                tint = if (signedIn) Purple else TextSecondary,
-                modifier = Modifier.size(16.dp)
-            )
-            Spacer(Modifier.width(6.dp))
-            Text(
-                if (signedIn) "Drive linked" else "Connect Drive",
-                color = if (signedIn) TextPrimary else TextSecondary,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium
-            )
-        }
-    }
-}
-
-@Composable
 private fun InfoCard(text: String) {
     Surface(color = Surface1, shape = RoundedCornerShape(18.dp), modifier = Modifier.fillMaxWidth()) {
         Text(
@@ -251,35 +263,5 @@ private fun InfoCard(text: String) {
             fontSize = 13.sp,
             modifier = Modifier.padding(18.dp)
         )
-    }
-}
-
-@Composable
-private fun ConnectCard(onSignIn: () -> Unit) {
-    Surface(color = Surface1, shape = RoundedCornerShape(22.dp), modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(20.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Cloud, null, tint = Purple, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Connect your Google Drive", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-            }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "Sign in to stream your own music straight from Drive. Files stay in your account.",
-                color = TextSecondary,
-                fontSize = 13.sp,
-                lineHeight = 19.sp
-            )
-            Spacer(Modifier.height(16.dp))
-            Button(
-                onClick = onSignIn,
-                colors = ButtonDefaults.buttonColors(containerColor = Purple),
-                shape = RoundedCornerShape(14.dp)
-            ) {
-                Icon(Icons.Filled.Search, null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Sign in with Google")
-            }
-        }
     }
 }

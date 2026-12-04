@@ -7,29 +7,27 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
-import com.vbboard.player.data.DriveRepository
+import com.vbboard.player.data.DriveLink
 
 /**
- * Thin wrapper around ExoPlayer that injects the Drive bearer token
- * into every media HTTP request so private Drive files can stream.
+ * ExoPlayer wrapper that streams public Google Drive links directly.
+ * No authentication token is required.
  */
 @OptIn(UnstableApi::class)
-class PlayerManager(context: Context, private val repo: DriveRepository) {
+class PlayerManager(context: Context) {
 
     private val httpFactory = DefaultHttpDataSource.Factory()
         .setConnectTimeoutMs(20_000)
         .setReadTimeoutMs(20_000)
         .setAllowCrossProtocolRedirects(true)
+        .setUserAgent("Mozilla/5.0 (Linux; Android) VibeBoard")
 
     val player: ExoPlayer = ExoPlayer.Builder(context)
         .setMediaSourceFactory(DefaultMediaSourceFactory(httpFactory))
         .build()
 
-    fun play(trackId: String, token: String) {
-        httpFactory.setDefaultRequestProperties(
-            mapOf("Authorization" to "Bearer $token")
-        )
-        val item = MediaItem.fromUri(repo.streamUrl(trackId))
+    fun play(trackId: String) {
+        val item = MediaItem.fromUri(DriveLink.streamUrl(trackId))
         player.setMediaItem(item)
         player.prepare()
         player.play()
