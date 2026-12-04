@@ -9,8 +9,8 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
-import androidx.media3.session.MediaControllerFuture
 import androidx.media3.session.SessionToken
+import com.google.common.util.concurrent.ListenableFuture
 import com.vbboard.player.data.AuthStore
 import com.vbboard.player.data.DriveLink
 import com.vbboard.player.data.DriveRepository
@@ -45,7 +45,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val state: StateFlow<UiState> = _state.asStateFlow()
 
     private var controller: MediaController? = null
-    private var controllerFuture: MediaControllerFuture<MediaController>? = null
+    private var controllerFuture: ListenableFuture<MediaController>? = null
     private var pendingTrack: DriveTrack? = null
 
     private val playerListener = object : Player.Listener {
