@@ -120,6 +120,33 @@ jobs:
           files: build.log
           generate_release_notes: false
 
+      - name: Collect keystore diagnostics
+        shell: bash
+        run: |
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          POST=""
+          if [ -f "$HOME/.android/debug.keystore" ]; then
+            POST=$(keytool -list -v -keystore "$HOME/.android/debug.keystore" -alias androiddebugkey -storepass android 2>/dev/null | grep -iE "SHA1:|SHA-1:" | head -1 | sed -E 's/.*SHA-?1: *//' || true)
+          fi
+          {
+            echo "### Keystore diagnostics (run ${{ github.run_number }})"
+            echo ""
+            echo "| source | SHA-1 |"
+            echo "|---|---|"
+            echo "| keytool \`\$HOME/.android/debug.keystore\` BEFORE build | \`${{ steps.ks_sha1.outputs.ks_sha1 }}\` |"
+            echo "| keytool same file AFTER build | \`${POST:-missing}\` |"
+            echo "| apksigner on built APK | \`${{ steps.apk_sha1.outputs.sha1 }}\` |"
+            echo ""
+            echo "\`HOME=$HOME\`"
+            echo ""
+            echo '```'
+            find "$HOME" \( -name '*.keystore' -o -name '*.jks' \) -printf '%p | mtime %TY-%Tm-%Td %TH:%TM | %s bytes\n' 2>/dev/null || true
+            echo "--- ~/.android ---"
+            ls -la "$HOME/.android" 2>/dev/null || true
+            echo '```'
+          } > diag.md
+          cat diag.md
+
       - name: Upload APK (artifact)
         uses: actions/upload-artifact@v4
         with:
@@ -132,6 +159,7 @@ jobs:
         with:
           tag_name: build-${{ github.run_number }}
           name: VibeBoard build ${{ github.run_number }}
+          body_path: diag.md
           files: app/build/outputs/apk/debug/app-debug.apk
           generate_release_notes: false
 
