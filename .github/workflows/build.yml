@@ -54,29 +54,37 @@ jobs:
       - name: Cache debug keystore
         uses: actions/cache@v4
         with:
-          path: ~/.android/debug.keystore
-          key: vibe-debug-keystore-v1
+          path: |
+            ~/.android/debug.keystore
+            ~/.config/.android/debug.keystore
+          key: vibe-debug-keystore-v2
 
       - name: Generate debug keystore if missing
         run: |
-          mkdir -p ~/.android
-          if [ ! -f ~/.android/debug.keystore ]; then
-            keytool -genkeypair -v -keystore ~/.android/debug.keystore \
+          set -e
+          mkdir -p "$HOME/.android" "$HOME/.config/.android"
+          A="$HOME/.android/debug.keystore"
+          B="$HOME/.config/.android/debug.keystore"
+          if [ ! -f "$A" ] && [ ! -f "$B" ]; then
+            keytool -genkeypair -v -keystore "$A" \
               -storepass android -keypass android -alias androiddebugkey \
               -keyalg RSA -keysize 2048 -validity 10000 \
               -dname "CN=Android Debug,O=Android,C=US"
           fi
+          # Keep both locations identical: keytool reads A, the Gradle build uses B.
+          if [ ! -f "$A" ]; then cp "$B" "$A"; fi
+          if [ ! -f "$B" ]; then cp "$A" "$B"; fi
+          echo "Synced keystore SHA-1:"
+          keytool -list -v -keystore "$A" -alias androiddebugkey -storepass android 2>/dev/null | grep -iE "SHA1:|SHA-1:" || true
 
       - name: Print APK signing SHA-1
         id: ks_sha1
         run: |
-          mkdir -p ~/.android
           echo "== keystore files on runner ==" >> "$GITHUB_STEP_SUMMARY"
           find "$HOME" -name '*.keystore' -o -name '*.jks' 2>/dev/null | sed 's/^/    /' >> "$GITHUB_STEP_SUMMARY" || true
           ls -la ~/.android/ >> "$GITHUB_STEP_SUMMARY" 2>&1 || true
-          echo "== keytool (aliases) ==" >> "$GITHUB_STEP_SUMMARY"
-          keytool -list -keystore ~/.android/debug.keystore -storepass android 2>&1 | sed 's/^/    /' >> "$GITHUB_STEP_SUMMARY" || true
-          SHA1=$(keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android 2>/dev/null | grep -iE "SHA1:|SHA-1:" | head -1 | sed -E 's/.*SHA-?1: *//')
+          ls -la ~/.config/.android/ >> "$GITHUB_STEP_SUMMARY" 2>&1 || true
+          SHA1=$(keytool -list -v -keystore "$HOME/.android/debug.keystore" -alias androiddebugkey -storepass android 2>/dev/null | grep -iE "SHA1:|SHA-1:" | head -1 | sed -E 's/.*SHA-?1: *//')
           echo "keystore SHA-1: ${SHA1:-unknown}"
           echo "ks_sha1=${SHA1:-unknown}" >> "$GITHUB_OUTPUT"
 
@@ -124,17 +132,21 @@ jobs:
         shell: bash
         run: |
           APK=app/build/outputs/apk/debug/app-debug.apk
-          POST=""
-          if [ -f "$HOME/.android/debug.keystore" ]; then
-            POST=$(keytool -list -v -keystore "$HOME/.android/debug.keystore" -alias androiddebugkey -storepass android 2>/dev/null | grep -iE "SHA1:|SHA-1:" | head -1 | sed -E 's/.*SHA-?1: *//' || true)
-          fi
+          ksfp() {
+            if [ -f "$1" ]; then
+              keytool -list -v -keystore "$1" -alias androiddebugkey -storepass android 2>/dev/null | grep -iE "SHA1:|SHA-1:" | head -1 | sed -E 's/.*SHA-?1: *//'
+            else
+              echo "missing"
+            fi
+          }
           {
             echo "### Keystore diagnostics (run ${{ github.run_number }})"
             echo ""
             echo "| source | SHA-1 |"
             echo "|---|---|"
-            echo "| keytool \`\$HOME/.android/debug.keystore\` BEFORE build | \`${{ steps.ks_sha1.outputs.ks_sha1 }}\` |"
-            echo "| keytool same file AFTER build | \`${POST:-missing}\` |"
+            echo "| \`~/.android/debug.keystore\` BEFORE build | \`${{ steps.ks_sha1.outputs.ks_sha1 }}\` |"
+            echo "| \`~/.android/debug.keystore\` AFTER build | \`$(ksfp "$HOME/.android/debug.keystore")\` |"
+            echo "| \`~/.config/.android/debug.keystore\` AFTER build | \`$(ksfp "$HOME/.config/.android/debug.keystore")\` |"
             echo "| apksigner on built APK | \`${{ steps.apk_sha1.outputs.sha1 }}\` |"
             echo ""
             echo "\`HOME=$HOME\`"
@@ -143,6 +155,8 @@ jobs:
             find "$HOME" \( -name '*.keystore' -o -name '*.jks' \) -printf '%p | mtime %TY-%Tm-%Td %TH:%TM | %s bytes\n' 2>/dev/null || true
             echo "--- ~/.android ---"
             ls -la "$HOME/.android" 2>/dev/null || true
+            echo "--- ~/.config/.android ---"
+            ls -la "$HOME/.config/.android" 2>/dev/null || true
             echo '```'
           } > diag.md
           cat diag.md
