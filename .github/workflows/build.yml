@@ -89,7 +89,17 @@ jobs:
           files: app/build/outputs/apk/debug/app-debug.apk
           generate_release_notes: false
 
-      - name: Show direct APK link
+      - name: Update 'latest' release (stable direct link)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: VibeBoard (latest build)
+          files: app/build/outputs/apk/debug/app-debug.apk
+          overwrite_files: true
+          generate_release_notes: false
+
+      - name: Show direct APK links
         run: |
-          echo "### Direct APK download link" >> $GITHUB_STEP_SUMMARY
-          echo "https://github.com/${{ github.repository }}/releases/download/build-${{ github.run_number }}/app-debug.apk" >> $GITHUB_STEP_SUMMARY
+          echo "### Direct APK download links" >> $GITHUB_STEP_SUMMARY
+          echo "- Stable (always newest): https://github.com/${{ github.repository }}/releases/download/latest/app-debug.apk" >> $GITHUB_STEP_SUMMARY
+          echo "- This build: https://github.com/${{ github.repository }}/releases/download/build-${{ github.run_number }}/app-debug.apk" >> $GITHUB_STEP_SUMMARY
